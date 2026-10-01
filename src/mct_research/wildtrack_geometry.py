@@ -6,7 +6,7 @@ GRID_WIDTH = 480
 GRID_HEIGHT = 1440
 GRID_STEP_M = 0.025
 GRID_ORIGIN_X_M = -3.0
-GRID_ORIGIN_Y_M = -0.9
+GRID_ORIGIN_Y_M = -9.0
 
 
 def position_id_to_world_m(position_id: int) -> tuple[float, float, float]:

@@ -23,11 +23,19 @@ geometry = script("validate_wildtrack_geometry")
 
 
 @pytest.mark.parametrize("position,expected", [
-    (0, (-3.0, -0.9, 0.0)), (479, (8.975, -0.9, 0.0)),
-    (480, (-3.0, -0.875, 0.0)), (691199, (8.975, 35.075, 0.0)),
+    (0, (-3.0, -9.0, 0.0)), (479, (8.975, -9.0, 0.0)),
+    (480, (-3.0, -8.975, 0.0)), (691199, (8.975, 26.975, 0.0)),
+    (456826, (5.65, 14.775, 0.0)),
 ])
 def test_position_id_origin_and_scale(position, expected):
     assert position_id_to_world_m(position) == pytest.approx(expected)
+
+
+def test_position_id_annotation_origin_not_toolkit_origin():
+    from mct_research.wildtrack_geometry import GRID_ORIGIN_Y_M
+
+    assert GRID_ORIGIN_Y_M == -9.0
+    assert position_id_to_world_m(0)[1] != pytest.approx(-0.9)
 
 
 @pytest.mark.parametrize("position", [-1, 691200])
@@ -186,9 +194,9 @@ def test_geometry_main_uses_xy_from_canonical_xyz(monkeypatch, tmp_path):
     monkeypatch.setattr(geometry, "parse_args", lambda: args)
     monkeypatch.setattr(geometry, "ANNOTATIONS_ROOT", annotations)
     monkeypatch.setattr(geometry, "load_calibration", lambda camera: (None, None, None))
-    monkeypatch.setattr(geometry, "image_point_to_ground", lambda **kwargs: np.array([-3.0, -0.9]))
+    monkeypatch.setattr(geometry, "image_point_to_ground", lambda **kwargs: np.array([-3.0, -9.0]))
     monkeypatch.setattr(geometry, "world_to_image", lambda **kwargs: np.array([5.0, 20.0]))
     geometry.main()
     rows = pd.read_csv(args.output / "per_detection.csv")
     assert rows.loc[0, "ground_error_m"] == pytest.approx(0)
-    assert rows.loc[0, "gt_y_m"] == pytest.approx(-0.9)
+    assert rows.loc[0, "gt_y_m"] == pytest.approx(-9.0)

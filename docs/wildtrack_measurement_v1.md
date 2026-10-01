@@ -1,8 +1,34 @@
 # WILDTRACK_MEASUREMENT_V1 — Phase 4A
 
 Canonical geometry is defined in `src/mct_research/wildtrack_geometry.py`.
-Integer position IDs cover 0..691199; the origin is (-3.0, -0.9) m,
+Integer annotation position IDs cover 0..691199; the origin is (-3.0, -9.0) m,
 the grid is 480 by 1440 with 0.025 m spacing, and z is zero.
+
+```python
+col = position_id % 480
+row = position_id // 480
+x_m = -3.0 + 0.025 * col
+y_m = -9.0 + 0.025 * row
+z_m = 0.0
+```
+
+The distributed dataset `README.txt` states this annotation origin, and
+`rectangles.pom` independently records `ORIGINE_X -3.0`, `ORIGINE_Y -9.0`.
+The official toolkit's `intersecting_area.py` contains `_grid_origin =
+(-300, -90, 0)` cm for its demonstration grid. This must not be treated as
+the annotation `positionID` enumeration origin. This implementation/documentation
+inconsistency was resolved empirically using the distributed dataset: on the
+same first 20 frames, C1/C3 mean ground errors are approximately 0.121/0.093 m
+with the annotation origin, versus 7.997/8.153 m with Y origin -0.9 m.
+The original Phase 4A origin assumption was wrong and is superseded here.
+
+Derived half-cell AOI bounds in this research contract are x in
+[-3.0125, 8.9875) m and y in [-9.0125, 26.9875) m (upper bounds exclusive).
+These are our derived grid bounds, not an official WILDTRACK polygon.
+
+GT represents the cylinder ground-center at the occupied grid point. Bbox
+bottom-center is only a proxy for that point; remaining ground discrepancy
+must not be interpreted as pure calibration error.
 
 Ground matching accepts only distance < radius. It maximizes valid match
 cardinality, then minimizes total distance. Each radius has its own assignment;
@@ -20,11 +46,13 @@ perform AOI filtering. WT7 includes all of them. C1+C3 and C1+C6 use OR
 of valid camera bboxes; C1↔C3 consistency uses AND. A -1 bbox denotes
 per-camera invisibility, not global ignore.
 
-Existing geometry-validation and ground-analysis outputs computed with the
-old Y origin or unthresholded assignment are legacy/invalidated for future
-scientific interpretation. Their files remain preserved. These corrections
-require future recomputation before interpreting those diagnostics. No stored
-results, frozen test results, or model/association parameters are changed here.
+Existing geometry-validation and ground-analysis outputs computed with Y origin
+-0.9 m or unthresholded assignment are legacy/invalidated for future scientific
+interpretation. Using Y origin -9.0 m does not by itself invalidate an earlier
+output; its matching and frame policies still require separate review. Files
+remain preserved, and invalidated diagnostics require future recomputation.
+No stored results, frozen test results, or model/association parameters are
+changed here.
 
 ## Phase 4B: frame, camera and crop integrity
 

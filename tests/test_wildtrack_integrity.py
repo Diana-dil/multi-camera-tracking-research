@@ -69,7 +69,7 @@ def observation(manifest, index=360, camera="C1"):
             "frame": int(manifest.iloc[index].frame_name), "camera_id": camera,
             "track_id": 1, "detection_id": 1, "confidence": 0.9,
             "x1": 0, "y1": 0, "x2": 10, "y2": 20, "bbox_width": 10, "bbox_height": 20,
-            "foot_u": 5, "foot_v": 20, "ground_x_m": -3.0, "ground_y_m": -0.9,
+            "foot_u": 5, "foot_v": 20, "ground_x_m": -3.0, "ground_y_m": -9.0,
             "matched_gt": 1, "gt_person_id": 7, "match_iou": 1.0,
             "crop_path": "crop.jpg", "crop_status": "valid"}
 
@@ -288,7 +288,7 @@ def test_diagnostics_include_empty_frames(manifest_data, tmp_path, monkeypatch, 
     rows.to_csv(ledger, index=False)
     if name.endswith("ground"):
         monkeypatch.setattr(module, "project_detections", lambda detections, calibrations_root:
-                            detections.assign(pred_x_m=-3.0, pred_y_m=-0.9))
+                            detections.assign(pred_x_m=-3.0, pred_y_m=-9.0))
     output = tmp_path / "diagnostics"
     cli(module, monkeypatch, path, output, "--detections", ledger, "--camera-a", "C1",
         "--camera-b", "C3", "--thresholds", "0.5")
@@ -394,7 +394,7 @@ def test_diagnostics_entirely_empty_split(manifest_data, tmp_path, monkeypatch, 
     pd.DataFrame([observation(manifest, 0)]).to_csv(ledger, index=False)
     if name.endswith("ground"):
         monkeypatch.setattr(module, "project_detections", lambda detections, calibrations_root:
-                            detections.assign(pred_x_m=-3.0, pred_y_m=-0.9))
+                            detections.assign(pred_x_m=-3.0, pred_y_m=-9.0))
     output = tmp_path / "diagnostics"
     cli(module, monkeypatch, path, output, "--detections", ledger, "--camera-a", "C1",
         "--camera-b", "C3", "--thresholds", "0.5")
