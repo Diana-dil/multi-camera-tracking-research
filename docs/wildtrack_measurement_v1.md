@@ -115,3 +115,45 @@ phase. Oracle and historical GT-crop/retrieval evaluators are outside Phase 4B.
 Legacy outputs that omitted empty frames, mixed cameras, synchronized mismatched
 indices, or lost crop-less detections require recomputation before protocol use.
 No historical result files are rewritten by this migration.
+
+## Phase 4C: ground-plane detection
+
+`scripts/evaluate_wildtrack_ground_detection.py` requires `--manifest`,
+`--predictions`, an explicit `--split`, `--cameras` and `--output`.
+Supported scopes are C1+C3, C1+C6 and WT7 (all seven cameras). GT uses the
+canonical annotation grid: subsets include valid AOI persons visible in either
+selected camera (OR); WT7 includes all valid AOI persons as specified above.
+AND visibility is not used for detection.
+
+Predictions must already contain one ground point per hypothesized person per
+timestamp, with `frame_name`, `x_m`, `y_m` (metres). IDs and confidence do not
+affect detection matching. Every CSV row remains a separate prediction, including
+identical rows. The zero-based input data-row number is retained in matches.
+All frame mappings and finite coordinates are validated before split filtering;
+optional `frame_index` must agree with manifest ordinals. Every selected manifest
+frame is evaluated, including empty GT/prediction frames.
+
+The AOI gate is WILDTRACK_MEASUREMENT_V1 contract completion, not an official
+authors-defined polygon. It uses the half-cell bounds stated above. Predictions
+outside this support are ignored, not FP; `prediction_count` counts only in-scope
+rows, and `ignored_prediction_count` reports excluded rows in the selected split.
+
+The shared threshold-aware matcher uses strict distance < r with r = 0.5 m:
+maximize cardinality, then minimize summed Euclidean distance. TP is matched pairs,
+FP unmatched in-scope predictions, and FN unmatched GT. Aggregate metrics use
+pooled counts and distances, not a mean of per-frame metrics:
+
+- precision = TP / (TP + FP)
+- recall = TP / (TP + FN)
+- MODA = 1 - (FP + FN) / gt_count
+- MODP = 1 - sum(match_distance_m) / (0.5 * TP)
+
+A zero denominator yields NaN. MODA is not clipped. Mean, median and p90 matched
+distances are diagnostics, not official benchmark metrics. These formulas define
+this protocol's detection evaluator; old IoU/pair F1 is not this metric.
+
+Outputs are `summary.csv`, `per_frame.csv`, `matches.csv` (headers retained when
+empty), and `measurement_protocol.json`, including cameras, split, radius, AOI
+policy and SHA256 of manifest/predictions. No fusion/adapter is implicit: per-camera
+observation ledgers require an explicit person-hypothesis export before evaluation.
+This phase adds no identity metrics, model execution or parameter tuning.
