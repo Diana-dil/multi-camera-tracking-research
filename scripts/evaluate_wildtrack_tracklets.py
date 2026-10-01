@@ -4,6 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    write_measurement_metadata,
+)
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
@@ -50,6 +58,7 @@ def parse_args() -> argparse.Namespace:
         required=True,
     )
 
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -95,8 +104,9 @@ def load_gt_for_frame(
     annotation_root: Path,
     frame_name: str,
     camera_name: str,
+    annotation_path: Path | None = None,
 ) -> pd.DataFrame:
-    annotation_path = (
+    annotation_path = annotation_path or (
         annotation_root / f"{frame_name}.json"
     )
 
@@ -274,11 +284,14 @@ def match_frame(
         gt_boxes,
     )
 
-    observation_indices, gt_indices = (
-        linear_sum_assignment(
-            1.0 - iou_matrix
-        )
+    # Сначала максимизируем число допустимых пар, затем сумму IoU.
+    match_bonus = min(iou_matrix.shape) + 1.0
+    assignment_cost = np.where(
+        iou_matrix >= threshold,
+        -(match_bonus + iou_matrix),
+        0.0,
     )
+    observation_indices, gt_indices = linear_sum_assignment(assignment_cost)
 
     true_positive = 0
 
@@ -446,7 +459,7 @@ def build_track_purity(
             }
         )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=['track_id', 'first_frame_index', 'last_frame_index', 'observations', 'matched_observations', 'matched_fraction', 'dominant_person_id', 'dominant_count', 'unique_person_ids', 'purity_on_matched', 'purity_on_all', 'mean_match_iou'])
 
 
 def build_person_fragmentation(
@@ -745,6 +758,8 @@ def summarize_threshold(
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     observations_path = (
         args.observations.resolve()
@@ -760,11 +775,11 @@ def main() -> None:
         )
 
     observations = pd.read_csv(
-        observations_path
+        observations_path, dtype={"frame_name": str}
     )
 
     required_columns = {
-        "frame_index",
+        "camera_id",
         "frame_name",
         "track_id",
         "x1",
@@ -784,25 +799,8 @@ def main() -> None:
             f"{sorted(missing_columns)}"
         )
 
-    observations[
-        "frame_index"
-    ] = observations[
-        "frame_index"
-    ].astype(int)
-
-    observations[
-        "track_id"
-    ] = observations[
-        "track_id"
-    ].astype(int)
-
-    observations[
-        "normalized_frame_name"
-    ] = observations[
-        "frame_name"
-    ].apply(
-        normalize_frame_name
-    )
+    observations = select_rows(observations, manifest, frames, [args.camera])
+    observations["track_id"] = observations["track_id"].astype(int)
 
     thresholds = [
         float(value.strip())
@@ -817,19 +815,6 @@ def main() -> None:
 
     all_summary_rows: list[dict] = []
 
-    unique_frames = (
-        observations[
-            [
-                "frame_index",
-                "normalized_frame_name",
-            ]
-        ]
-        .drop_duplicates()
-        .sort_values(
-            "frame_index"
-        )
-    )
-
     for threshold in thresholds:
         matched_frames: list[
             pd.DataFrame
@@ -840,23 +825,23 @@ def main() -> None:
         ] = []
 
         for frame_row in (
-            unique_frames.itertuples(
+            frames.itertuples(
                 index=False
             )
         ):
             frame_index = int(
-                frame_row.frame_index
+                frame_row.frame_ordinal
             )
 
             frame_name = str(
-                frame_row.normalized_frame_name
+                frame_row.frame_name
             )
 
             frame_observations = (
                 observations[
                     observations[
-                        "frame_index"
-                    ] == frame_index
+                        "frame_name"
+                    ] == frame_name
                 ]
                 .copy()
             )
@@ -867,6 +852,7 @@ def main() -> None:
                 ),
                 frame_name=frame_name,
                 camera_name=args.camera,
+                annotation_path=Path(frame_row.annotation_path),
             )
 
             matched, metrics = (
@@ -1006,6 +992,9 @@ def main() -> None:
         "Результаты:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

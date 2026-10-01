@@ -5,6 +5,14 @@ import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    write_measurement_metadata,
+)
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -66,6 +74,7 @@ def parse_args() -> argparse.Namespace:
             "results/wildtrack_detection_ground_analysis_C1_C6"
         ),
     )
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -199,8 +208,9 @@ def load_gt(
     annotations_root: Path,
     frame_number: int,
     camera_name: str,
+    annotation_path: Path | None = None,
 ) -> pd.DataFrame:
-    annotation_path = (
+    annotation_path = annotation_path or (
         annotations_root
         / f"{frame_number:08d}.json"
     )
@@ -240,7 +250,7 @@ def load_gt(
             }
         )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=["person_id", "position_id", "gt_x_m", "gt_y_m"])
 
 
 def project_detections(
@@ -343,6 +353,8 @@ def threshold_aware_assignment(
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     detections_path = args.detections.resolve()
     annotations_root = args.annotations.resolve()
@@ -357,7 +369,7 @@ def main() -> None:
         if value.strip()
     ]
 
-    detections = pd.read_csv(detections_path)
+    detections = pd.read_csv(detections_path, dtype={"frame_name": str})
 
     required_columns = {
         "frame",
@@ -386,24 +398,15 @@ def main() -> None:
         args.camera_b,
     ]
 
-    detections = detections[
-        detections["camera_id"].isin(cameras)
-    ].reset_index(drop=True)
-
-    detections = project_detections(
-        detections=detections,
-        calibrations_root=calibrations_root,
-    )
-
-    frame_numbers = sorted(
-        detections["frame"].unique()
-    )
+    detections = select_rows(detections, manifest, frames, cameras)
+    detections = project_detections(detections, calibrations_root)
 
     metric_rows: list[dict] = []
     pair_rows: list[dict] = []
     assignment_rows: list[dict] = []
 
-    for frame_number in frame_numbers:
+    for frame_row in frames.itertuples(index=False):
+        frame_number = int(frame_row.frame_name)
         gt_by_camera: dict[str, pd.DataFrame] = {}
         assignments_by_camera: dict[
             str,
@@ -413,7 +416,7 @@ def main() -> None:
         for camera in cameras:
             predictions = (
                 detections[
-                    (detections["frame"] == frame_number)
+                    (detections["frame_name"] == frame_row.frame_name)
                     & (
                         detections["camera_id"]
                         == camera
@@ -426,6 +429,7 @@ def main() -> None:
                 annotations_root=annotations_root,
                 frame_number=int(frame_number),
                 camera_name=camera,
+                annotation_path=Path(frame_row.annotation_path),
             )
 
             gt_by_camera[camera] = ground_truth
@@ -437,6 +441,7 @@ def main() -> None:
                     assignment_rows.append({
                         "threshold_m": threshold,
                         "frame": int(frame_number),
+                        "frame_name": frame_row.frame_name,
                         "camera_id": camera,
                         "prediction_index": prediction_index,
                         "person_id": int(ground_truth.iloc[gt_index]["person_id"]),
@@ -490,6 +495,7 @@ def main() -> None:
                     {
                         "threshold_m": threshold,
                         "frame": int(frame_number),
+                        "frame_name": frame_row.frame_name,
                         "camera_id": camera,
                         "gt_count": len(ground_truth),
                         "prediction_count": (
@@ -558,6 +564,7 @@ def main() -> None:
                 {
                     "threshold_m": threshold,
                     "frame": int(frame_number),
+                    "frame_name": frame_row.frame_name,
                     "common_gt_pairs": (
                         len(common_ids)
                     ),
@@ -576,7 +583,7 @@ def main() -> None:
     )
 
     assignments = pd.DataFrame(assignment_rows, columns=[
-        "threshold_m", "frame", "camera_id", "prediction_index",
+        "threshold_m", "frame", "frame_name", "camera_id", "prediction_index",
         "person_id", "ground_distance_m",
     ])
 
@@ -838,6 +845,9 @@ def main() -> None:
         "Результаты:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

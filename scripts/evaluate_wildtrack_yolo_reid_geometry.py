@@ -6,6 +6,16 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    preflight_crops,
+    common_visible_ids,
+    write_measurement_metadata,
+)
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -93,6 +103,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("results/wildtrack_yolo_reid_geometry_C1_C6"),
     )
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -265,7 +276,7 @@ def resolve_crop_path(
 ) -> Path:
     path = dataset_root / Path(crop_path)
 
-    if not path.exists():
+    if not path.is_file():
         raise FileNotFoundError(
             f"Не найден crop: {path.resolve()}"
         )
@@ -279,10 +290,9 @@ def extract_embeddings(
     extractor: FeatureExtractor,
     batch_size: int,
 ) -> np.ndarray:
-    image_paths = [
-        str(resolve_crop_path(dataset_root, value))
-        for value in detections["crop_path"].astype(str)
-    ]
+    image_paths = preflight_crops(detections, dataset_root)
+    if not image_paths:
+        return np.empty((0, 0), dtype=np.float32)
 
     batches: list[torch.Tensor] = []
 
@@ -388,24 +398,16 @@ def evaluate_direction(
     query_camera: str,
     gallery_camera: str,
     thresholds: list[float],
+    frames: pd.DataFrame,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     rows: list[dict] = []
 
-    frame_numbers = sorted(
-        detections["frame"].astype(int).unique()
-    )
-
-    for frame_number in frame_numbers:
-        common_gt_ids = load_common_gt_ids(
-            annotations_root=annotations_root,
-            frame_number=int(frame_number),
-            camera_a=query_camera,
-            camera_b=gallery_camera,
+    for frame_row in frames.itertuples(index=False):
+        frame_number = int(frame_row.frame_name)
+        common_gt_ids = common_visible_ids(
+            Path(frame_row.annotation_path), query_camera, gallery_camera,
         )
-
-        frame_detections = detections[
-            detections["frame"] == frame_number
-        ]
+        frame_detections = detections[detections["frame_name"] == frame_row.frame_name]
 
         query_group = frame_detections[
             frame_detections["camera_id"]
@@ -442,6 +444,7 @@ def evaluate_direction(
 
             base = {
                 "frame": int(frame_number),
+                "frame_name": frame_row.frame_name,
                 "query_camera": query_camera,
                 "gallery_camera": gallery_camera,
                 "gt_person_id": int(person_id),
@@ -836,6 +839,8 @@ def create_overall_summary(
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     dataset_root = args.dataset.resolve()
     detections_path = (
@@ -861,7 +866,7 @@ def main() -> None:
     ]
 
     detections = (
-        pd.read_csv(detections_path)
+        pd.read_csv(detections_path, dtype={"frame_name": str})
         .reset_index(drop=True)
     )
 
@@ -887,6 +892,9 @@ def main() -> None:
             f"{sorted(missing)}"
         )
 
+    detections = select_rows(detections, manifest, frames, [args.camera_a, args.camera_b])
+    preflight_crops(detections, dataset_root)
+
     detections["frame"] = (
         detections["frame"].astype(int)
     )
@@ -910,18 +918,21 @@ def main() -> None:
     print(f"Detections: {len(detections)}")
     print(f"Model: {args.model_name}")
 
-    extractor = FeatureExtractor(
-        model_name=args.model_name,
-        model_path=str(weights_path),
-        device=device,
-    )
+    if detections.empty:
+        embeddings = np.empty((0, 0), dtype=np.float32)
+    else:
+        extractor = FeatureExtractor(
+            model_name=args.model_name,
+            model_path=str(weights_path),
+            device=device,
+        )
 
-    embeddings = extract_embeddings(
-        detections=detections,
-        dataset_root=dataset_root,
-        extractor=extractor,
-        batch_size=args.batch_size,
-    )
+        embeddings = extract_embeddings(
+            detections=detections,
+            dataset_root=dataset_root,
+            extractor=extractor,
+            batch_size=args.batch_size,
+        )
 
     detections = add_ground_coordinates(
         detections=detections,
@@ -964,6 +975,7 @@ def main() -> None:
                 query_camera=query_camera,
                 gallery_camera=gallery_camera,
                 thresholds=thresholds,
+                frames=frames,
             )
         )
 
@@ -1062,6 +1074,9 @@ def main() -> None:
         "Результаты:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

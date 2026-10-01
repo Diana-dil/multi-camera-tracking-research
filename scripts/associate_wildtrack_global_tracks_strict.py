@@ -5,6 +5,15 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    validate_frame_rows,
+    write_measurement_metadata,
+)
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
@@ -38,7 +47,7 @@ class UnionFind:
 
         self.component_frames: dict[
             tuple[str, int],
-            dict[str, set[int]],
+            dict[str, set[str]],
         ] = {}
 
         for node in nodes:
@@ -114,7 +123,7 @@ class UnionFind:
         if self.rank[root_a] == self.rank[root_b]:
             self.rank[root_a] += 1
 
-        merged_frames: dict[str, set[int]] = {}
+        merged_frames: dict[str, set[str]] = {}
 
         all_cameras = (
             set(self.component_frames[root_a])
@@ -263,6 +272,7 @@ def parse_args() -> argparse.Namespace:
         required=True,
     )
 
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -289,6 +299,8 @@ def normalize_embeddings(
 def load_camera_data(
     result_dir: Path,
     expected_camera: str,
+    manifest: pd.DataFrame,
+    frames: pd.DataFrame,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     observations_path = (
         result_dir / "observations.csv"
@@ -309,7 +321,7 @@ def load_camera_data(
         )
 
     observations = (
-        pd.read_csv(observations_path)
+        pd.read_csv(observations_path, dtype={"frame_name": str})
         .reset_index(drop=True)
     )
 
@@ -319,7 +331,6 @@ def load_camera_data(
 
     required_columns = {
         "camera_id",
-        "frame_index",
         "frame_name",
         "track_id",
         "confidence",
@@ -338,20 +349,12 @@ def load_camera_data(
             f"{sorted(missing)}"
         )
 
-    observations = observations[
-        observations["camera_id"]
-        == expected_camera
-    ].copy()
-
-    if observations.empty:
-        raise ValueError(
-            f"В {observations_path} нет камеры "
-            f"{expected_camera}."
-        )
-
-    observations["frame_index"] = (
-        observations["frame_index"].astype(int)
-    )
+    observations = validate_frame_rows(observations, manifest)
+    if "embedding_index" not in observations:
+        if len(observations) != len(embeddings):
+            raise ValueError("Missing embedding_index and mismatched embeddings length")
+        observations["embedding_index"] = np.arange(len(observations))
+    observations = select_rows(observations, manifest, frames, [expected_camera])
 
     observations["track_id"] = (
         observations["track_id"].astype(int)
@@ -374,7 +377,7 @@ def load_camera_data(
             len(observations)
         )
 
-    if embedding_indices.max() >= len(embeddings):
+    if len(embedding_indices) and (embedding_indices.min() < 0 or embedding_indices.max() >= len(embeddings)):
         raise ValueError(
             "embedding_index выходит за пределы "
             "embeddings.npy."
@@ -559,6 +562,7 @@ def match_frame(
 
         rows.append(
             {
+                "frame_name": str(row_a["frame_name"]),
                 "frame_index": int(
                     row_a["frame_index"]
                 ),
@@ -589,15 +593,15 @@ def match_frame(
 
 def build_track_frame_sets(
     observations: pd.DataFrame,
-) -> dict[int, set[int]]:
-    result: dict[int, set[int]] = {}
+) -> dict[int, set[str]]:
+    result: dict[int, set[str]] = {}
 
     for track_id, group in observations.groupby(
         "track_id"
     ):
         result[int(track_id)] = set(
-            group["frame_index"]
-            .astype(int)
+            group["frame_name"]
+            .astype(str)
             .tolist()
         )
 
@@ -606,8 +610,8 @@ def build_track_frame_sets(
 
 def aggregate_tracklet_edges(
     frame_matches: pd.DataFrame,
-    frames_a: dict[int, set[int]],
-    frames_b: dict[int, set[int]],
+    frames_a: dict[int, set[str]],
+    frames_b: dict[int, set[str]],
     camera_a: str,
     camera_b: str,
 ) -> list[EdgeCandidate]:
@@ -979,11 +983,17 @@ def build_global_tracks(
             }
         )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=[
+        "global_id", "camera_id", "local_track_id", "first_frame_index",
+        "last_frame_index", "observations", "mean_confidence", "mean_ground_x_m",
+        "mean_ground_y_m", "component_tracklets", "component_cameras", "is_cross_camera",
+    ])
 
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     if not 0.0 <= args.alpha <= 1.0:
         raise ValueError(
@@ -1023,6 +1033,7 @@ def main() -> None:
                 args.camera_a_dir.resolve()
             ),
             expected_camera=args.camera_a,
+            manifest=manifest, frames=frames,
         )
     )
 
@@ -1032,29 +1043,11 @@ def main() -> None:
                 args.camera_b_dir.resolve()
             ),
             expected_camera=args.camera_b,
+            manifest=manifest, frames=frames,
         )
     )
 
-    frames_a = set(
-        observations_a[
-            "frame_index"
-        ].astype(int)
-    )
-
-    frames_b = set(
-        observations_b[
-            "frame_index"
-        ].astype(int)
-    )
-
-    common_frames = sorted(
-        frames_a & frames_b
-    )
-
-    if not common_frames:
-        raise ValueError(
-            "У камер нет общих frame_index."
-        )
+    common_frames = frames.frame_name.tolist()
 
     print(
         f"{args.camera_a}: "
@@ -1074,15 +1067,15 @@ def main() -> None:
 
     frame_match_rows: list[dict] = []
 
-    for number, frame_index in enumerate(
+    for number, frame_name in enumerate(
         common_frames,
         start=1,
     ):
         frame_a = (
             observations_a[
                 observations_a[
-                    "frame_index"
-                ] == frame_index
+                    "frame_name"
+                ] == frame_name
             ]
             .reset_index(drop=True)
         )
@@ -1090,8 +1083,8 @@ def main() -> None:
         frame_b = (
             observations_b[
                 observations_b[
-                    "frame_index"
-                ] == frame_index
+                    "frame_name"
+                ] == frame_name
             ]
             .reset_index(drop=True)
         )
@@ -1123,6 +1116,7 @@ def main() -> None:
     frame_matches = pd.DataFrame(
         frame_match_rows,
         columns=[
+            "frame_name",
             "frame_index",
             "track_a",
             "track_b",
@@ -1395,6 +1389,9 @@ def main() -> None:
         "Results:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

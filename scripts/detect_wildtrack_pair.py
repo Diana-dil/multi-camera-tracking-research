@@ -4,6 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    save_crop,
+    write_measurement_metadata,
+)
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -42,6 +50,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("data/processed/wildtrack_C1_C6_yolo_50"),
     )
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -166,9 +175,14 @@ def match_predictions_to_gt(
 
     iou_matrix = pairwise_iou(pred_boxes, gt_boxes)
 
-    pred_indices, gt_indices = linear_sum_assignment(
-        1.0 - iou_matrix
+    # Сначала максимизируем число допустимых пар, затем сумму IoU.
+    match_bonus = min(iou_matrix.shape) + 1.0
+    assignment_cost = np.where(
+        iou_matrix >= threshold,
+        -(match_bonus + iou_matrix),
+        0.0,
     )
+    pred_indices, gt_indices = linear_sum_assignment(assignment_cost)
 
     matches: dict[int, tuple[int, float]] = {}
 
@@ -213,15 +227,11 @@ def clip_box(
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
-    annotation_files = sorted(
-        ANNOTATIONS_ROOT.glob("*.json")
-    )[: args.frames]
-
-    if not annotation_files:
-        raise FileNotFoundError(
-            f"Аннотации не найдены: {ANNOTATIONS_ROOT.resolve()}"
-        )
+    frames = frames.iloc[:args.frames] if args.frames > 0 else frames
+    annotation_files = [Path(value) for value in frames.annotation_path]
 
     cameras = [args.camera_a, args.camera_b]
 
@@ -261,16 +271,13 @@ def main() -> None:
     total_jobs = len(annotation_files) * len(cameras)
     completed = 0
 
-    for annotation_path in annotation_files:
-        frame_name = annotation_path.stem
+    for frame_row in frames.itertuples(index=False):
+        annotation_path = Path(frame_row.annotation_path)
+        frame_name = frame_row.frame_name
         frame_number = int(frame_name)
 
         for camera in cameras:
-            image_path = (
-                IMAGES_ROOT
-                / camera
-                / f"{frame_name}.png"
-            )
+            image_path = Path(getattr(frame_row, f"{camera}_image_path"))
 
             image = cv2.imread(str(image_path))
 
@@ -328,6 +335,8 @@ def main() -> None:
             metric_rows.append(
                 {
                     "frame": frame_number,
+                    "frame_name": frame_name,
+                    "frame_index": int(frame_row.frame_ordinal),
                     "camera_id": camera,
                     "gt_count": len(gt_rows),
                     "prediction_count": len(pred_boxes),
@@ -363,16 +372,7 @@ def main() -> None:
                 crop_path = args.output / crop_relative_path
                 crop = image[y1:y2, x1:x2]
 
-                if crop.size == 0:
-                    continue
-
-                if not cv2.imwrite(
-                    str(crop_path),
-                    crop,
-                ):
-                    raise RuntimeError(
-                        f"Не удалось сохранить: {crop_path.resolve()}"
-                    )
+                crop_relative_path, crop_status = save_crop(crop, crop_path, args.output)
 
                 matched_gt_index = None
                 matched_iou = 0.0
@@ -395,6 +395,8 @@ def main() -> None:
                 detection_rows.append(
                     {
                         "frame": frame_number,
+                        "frame_name": frame_name,
+                        "frame_index": int(frame_row.frame_ordinal),
                         "camera_id": camera,
                         "detection_id": pred_index,
                         "confidence": float(confidence),
@@ -410,7 +412,8 @@ def main() -> None:
                         "gt_person_id": gt_person_id,
                         "gt_position_id": gt_position_id,
                         "match_iou": float(matched_iou),
-                        "crop_path": crop_relative_path.as_posix(),
+                        "crop_path": crop_relative_path,
+                        "crop_status": crop_status,
                     }
                 )
 
@@ -422,7 +425,12 @@ def main() -> None:
 
     print()
 
-    detections = pd.DataFrame(detection_rows)
+    detections = pd.DataFrame(detection_rows, columns=[
+        "frame", "frame_name", "frame_index", "camera_id", "detection_id",
+        "confidence", "x1", "y1", "x2", "y2", "foot_u", "foot_v",
+        "matched_gt", "gt_person_id", "gt_position_id", "match_iou",
+        "crop_path", "crop_status",
+    ])
     per_frame_metrics = pd.DataFrame(metric_rows)
 
     detections.to_csv(
@@ -543,6 +551,9 @@ def main() -> None:
     print(summary.round(4).to_string(index=False))
     print()
     print(f"Результаты: {args.output.resolve()}")
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

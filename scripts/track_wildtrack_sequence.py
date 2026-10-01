@@ -4,6 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    save_crop,
+    write_measurement_metadata,
+)
+
 import cv2
 import pandas as pd
 import torch
@@ -94,6 +102,7 @@ def parse_args() -> argparse.Namespace:
         required=True,
     )
 
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -219,37 +228,11 @@ def create_tracks_summary(
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
-    image_dir = (
-        args.dataset_root
-        / "Image_subsets"
-        / args.camera
-    )
-
-    if not image_dir.exists():
-        raise FileNotFoundError(
-            f"Папка камеры не найдена: "
-            f"{image_dir.resolve()}"
-        )
-
-    image_paths = sorted(
-        [
-            *image_dir.glob("*.png"),
-            *image_dir.glob("*.jpg"),
-            *image_dir.glob("*.jpeg"),
-        ]
-    )
-
-    if args.frames > 0:
-        image_paths = image_paths[
-            : args.frames
-        ]
-
-    if not image_paths:
-        raise FileNotFoundError(
-            f"Изображения не найдены: "
-            f"{image_dir.resolve()}"
-        )
+    frames = frames.iloc[:args.frames] if args.frames > 0 else frames
+    image_paths = [Path(value) for value in frames[f"{args.camera}_image_path"]]
 
     args.output.mkdir(
         parents=True,
@@ -289,9 +272,9 @@ def main() -> None:
 
     observation_rows: list[dict] = []
 
-    for frame_index, image_path in enumerate(
-        image_paths
-    ):
+    for frame_row in frames.itertuples(index=False):
+        frame_index = int(frame_row.frame_ordinal)
+        image_path = Path(getattr(frame_row, f"{args.camera}_image_path"))
         image = cv2.imread(
             str(image_path)
         )
@@ -403,48 +386,11 @@ def main() -> None:
             bbox_width = x2 - x1
             bbox_height = y2 - y1
 
-            crop_relative_path = ""
-
-            if (
-                bbox_width
-                >= args.min_crop_width
-                and bbox_height
-                >= args.min_crop_height
-            ):
-                track_crop_dir = (
-                    crops_root
-                    / f"track_{track_id:05d}"
-                )
-
-                track_crop_dir.mkdir(
-                    parents=True,
-                    exist_ok=True,
-                )
-
-                crop_path = (
-                    track_crop_dir
-                    / f"{frame_name}.jpg"
-                )
-
-                crop = image[
-                    y1:y2,
-                    x1:x2,
-                ]
-
-                if crop.size > 0:
-                    success = cv2.imwrite(
-                        str(crop_path),
-                        crop,
-                    )
-
-                    if success:
-                        crop_relative_path = (
-                            crop_path
-                            .relative_to(
-                                args.output
-                            )
-                            .as_posix()
-                        )
+            crop_path = crops_root / f"track_{track_id:05d}" / f"{frame_name}.jpg"
+            crop = image[y1:y2, x1:x2]
+            crop_relative_path, crop_status = save_crop(
+                crop, crop_path, args.output, args.min_crop_width, args.min_crop_height,
+            )
 
             observation_rows.append(
                 {
@@ -479,6 +425,7 @@ def main() -> None:
                     "foot_v": float(
                         y2
                     ),
+                    "crop_status": crop_status,
                     "crop_path": (
                         crop_relative_path
                     ),
@@ -497,9 +444,11 @@ def main() -> None:
     if video_writer is not None:
         video_writer.release()
 
-    observations = pd.DataFrame(
-        observation_rows
-    )
+    observations = pd.DataFrame(observation_rows, columns=[
+        "camera_id", "frame_index", "frame_name", "track_id", "confidence",
+        "x1", "y1", "x2", "y2", "bbox_width", "bbox_height", "foot_u", "foot_v",
+        "crop_path", "crop_status",
+    ])
 
     tracks_summary = (
         create_tracks_summary(
@@ -598,6 +547,9 @@ def main() -> None:
         "Results:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

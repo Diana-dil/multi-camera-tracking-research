@@ -4,6 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    write_measurement_metadata,
+)
+
 import numpy as np
 import pandas as pd
 
@@ -59,28 +67,21 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
-        "--train-fraction",
-        type=float,
-        default=0.5,
-    )
-
-    parser.add_argument(
-        "--split",
-        choices=["train", "test", "full"],
-        default="test",
-    )
-
-    parser.add_argument(
         "--output",
         type=Path,
         required=True,
     )
 
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    if (args.alpha, args.geometry_threshold, args.acceptance_cost) != (0.75, 2.0, 0.5):
+        raise ValueError("WILDTRACK_MEASUREMENT_V1 requires frozen alpha=0.75, geometry=2.0, acceptance=0.5")
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     features_dir = args.features_dir.resolve()
     detections_path = (
@@ -97,7 +98,7 @@ def main() -> None:
         raise FileNotFoundError(embeddings_path)
 
     detections = pd.read_csv(
-        detections_path
+        detections_path, dtype={"frame_name": str}
     ).reset_index(drop=True)
 
     embeddings = np.load(
@@ -132,6 +133,8 @@ def main() -> None:
             f"{len(detections)} != {len(embeddings)}"
         )
 
+    detections = select_rows(detections, manifest, frames, [args.camera_a, args.camera_b])
+
     detections["frame"] = (
         detections["frame"].astype(int)
     )
@@ -148,37 +151,7 @@ def main() -> None:
         )
     ].reset_index(drop=True)
 
-    frames = sorted(
-        int(value)
-        for value in detections["frame"].unique()
-    )
-
-    if len(frames) < 2:
-        raise ValueError(
-            "Нужно не менее двух временных точек."
-        )
-
-    train_count = int(
-        round(
-            len(frames)
-            * args.train_fraction
-        )
-    )
-
-    train_count = max(
-        1,
-        min(train_count, len(frames) - 1),
-    )
-
-    train_frames = frames[:train_count]
-    test_frames = frames[train_count:]
-
-    if args.split == "train":
-        selected_frames = train_frames
-    elif args.split == "test":
-        selected_frames = test_frames
-    else:
-        selected_frames = frames
+    selected_frames = frames.frame_name.tolist()
 
     metrics, per_frame, assigned_pairs = (
         evaluate_frames(
@@ -188,6 +161,7 @@ def main() -> None:
                 args.annotations.resolve()
             ),
             frames=selected_frames,
+            manifest_frames=frames,
             camera_a=args.camera_a,
             camera_b=args.camera_b,
             method="fused",
@@ -202,6 +176,8 @@ def main() -> None:
         )
     )
 
+    per_frame = per_frame.rename(columns={"frame": "frame_name"})
+    assigned_pairs = assigned_pairs.rename(columns={"frame": "frame_name"})
     metrics["split"] = args.split
     metrics["source"] = (
         "fixed_parameters_without_retuning"
@@ -236,9 +212,8 @@ def main() -> None:
         "camera_a": args.camera_a,
         "camera_b": args.camera_b,
         "split": args.split,
-        "train_fraction": args.train_fraction,
-        "train_frames": train_frames,
-        "test_frames": test_frames,
+        "manifest": str(args.manifest.resolve()),
+        "role": "active_fixed_diagnostic_evaluator",
         "evaluated_frames": selected_frames,
         "fixed_parameters": {
             "geometry_threshold_m": (
@@ -302,6 +277,9 @@ def main() -> None:
         "Файлы сохранены:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_fixed_diagnostic_evaluator")
 
 
 if __name__ == "__main__":

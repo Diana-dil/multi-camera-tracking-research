@@ -7,6 +7,15 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    preflight_crops,
+    write_measurement_metadata,
+)
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -165,6 +174,7 @@ def parse_args() -> argparse.Namespace:
         required=True,
     )
 
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -292,7 +302,7 @@ def resolve_crop_path(
 
     path = crops_root / Path(relative_path)
 
-    if not path.exists():
+    if not path.is_file():
         raise FileNotFoundError(
             f"Не найден crop: {path.resolve()}"
         )
@@ -306,15 +316,9 @@ def extract_embeddings(
     extractor: FeatureExtractor,
     batch_size: int,
 ) -> np.ndarray:
-    image_paths = [
-        str(
-            resolve_crop_path(
-                crops_root,
-                str(value),
-            )
-        )
-        for value in observations["crop_path"]
-    ]
+    image_paths = preflight_crops(observations, crops_root)
+    if not image_paths:
+        return np.empty((0, 0), dtype=np.float32)
 
     batches: list[torch.Tensor] = []
 
@@ -498,11 +502,13 @@ def build_tracks_summary(
             }
         )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=['camera_id', 'track_id', 'first_frame_index', 'last_frame_index', 'first_frame_name', 'last_frame_name', 'observations', 'duration_frames', 'mean_confidence', 'mean_bbox_width', 'mean_bbox_height', 'source_track_ids'])
 
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     if not 0.0 <= args.alpha <= 1.0:
         raise ValueError("--alpha должен быть в диапазоне [0, 1].")
@@ -526,13 +532,12 @@ def main() -> None:
         raise FileNotFoundError(weights_path)
 
     observations = (
-        pd.read_csv(observations_path)
+        pd.read_csv(observations_path, dtype={"frame_name": str})
         .reset_index(drop=True)
     )
 
     required_columns = {
         "camera_id",
-        "frame_index",
         "frame_name",
         "track_id",
         "confidence",
@@ -558,18 +563,8 @@ def main() -> None:
             f"{sorted(missing_columns)}"
         )
 
-    observations = observations[
-        observations["camera_id"] == args.camera
-    ].copy()
-
-    if observations.empty:
-        raise ValueError(
-            f"В observations.csv нет камеры {args.camera}."
-        )
-
-    observations["frame_index"] = (
-        observations["frame_index"].astype(int)
-    )
+    observations = select_rows(observations, manifest, frames, [args.camera])
+    preflight_crops(observations, crops_root)
 
     observations["source_track_id"] = (
         observations["track_id"].astype(int)
@@ -616,22 +611,23 @@ def main() -> None:
     print(f"Detections: {len(observations)}")
     print(f"Model: {args.model_name}")
 
-    extractor = FeatureExtractor(
-        model_name=args.model_name,
-        model_path=str(weights_path),
-        device=device,
-    )
+    if observations.empty:
+        embeddings = np.empty((0, 0), dtype=np.float32)
+    else:
+        extractor = FeatureExtractor(
+            model_name=args.model_name,
+            model_path=str(weights_path),
+            device=device,
+        )
 
-    embeddings = extract_embeddings(
-        observations=observations,
-        crops_root=crops_root,
-        extractor=extractor,
-        batch_size=args.batch_size,
-    )
+        embeddings = extract_embeddings(
+            observations=observations,
+            crops_root=crops_root,
+            extractor=extractor,
+            batch_size=args.batch_size,
+        )
 
-    frame_indices = sorted(
-        observations["frame_index"].unique()
-    )
+    frame_indices = frames.frame_ordinal.tolist()
 
     active_tracks: dict[int, ActiveTrack] = {}
     next_track_id = 1
@@ -1034,6 +1030,9 @@ def main() -> None:
         "Results:",
         args.output.resolve(),
     )
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":

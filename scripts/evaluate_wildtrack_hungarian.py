@@ -352,6 +352,7 @@ def evaluate_frames(
     alpha: float | None,
     acceptance_cost: float,
     keep_pair_rows: bool = False,
+    manifest_frames: pd.DataFrame | None = None,
 ) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     frame_rows: list[dict] = []
     pair_rows: list[dict] = []
@@ -362,17 +363,28 @@ def evaluate_frames(
     total_true_positive = 0
     total_false_positive = 0
 
-    for frame_number in frames:
-        common_gt_ids = load_common_gt_ids(
-            annotations_root=annotations_root,
-            frame_number=frame_number,
-            camera_a=camera_a,
-            camera_b=camera_b,
-        )
+    if manifest_frames is not None:
+        from mct_research.wildtrack_integrity import common_visible_ids
+        manifest_by_name = manifest_frames.set_index("frame_name")
+        frames = manifest_frames.frame_name.tolist()
 
-        frame_detections = detections[
-            detections["frame"] == frame_number
-        ]
+    for frame_number in frames:
+        if manifest_frames is not None:
+            common_gt_ids = common_visible_ids(
+                Path(manifest_by_name.loc[frame_number, "annotation_path"]), camera_a, camera_b,
+            )
+            frame_detections = detections[detections["frame_name"] == frame_number]
+        else:
+            common_gt_ids = load_common_gt_ids(
+                annotations_root=annotations_root,
+                frame_number=frame_number,
+                camera_a=camera_a,
+                camera_b=camera_b,
+            )
+
+            frame_detections = detections[
+                detections["frame"] == frame_number
+            ]
 
         query_group = (
             frame_detections[

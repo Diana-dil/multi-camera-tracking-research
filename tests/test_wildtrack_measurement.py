@@ -143,14 +143,16 @@ def test_degenerate_bbox_is_invisible():
         evaluation_visible(person, "unknown")
 
 
-def test_ground_main_matches_each_radius(monkeypatch, tmp_path):
+def test_ground_main_matches_each_radius(monkeypatch, tmp_path, dataset):
     from argparse import Namespace
 
+    manifest_path = tmp_path / "manifest.csv"
+    manifest.write_manifest(manifest.build_manifest(dataset, ["C1", "C3"]), manifest_path)
     detections = tmp_path / "detections.csv"
-    pd.DataFrame({"frame": [100, 100], "camera_id": ["C1", "C3"],
+    pd.DataFrame({"frame": [100, 100], "frame_name": ["00000100", "00000100"], "camera_id": ["C1", "C3"],
                   "foot_u": [0, 0], "foot_v": [0, 0],
                   "pred_x_m": [0.4, 0.4], "pred_y_m": [0, 0]}).to_csv(detections, index=False)
-    args = Namespace(detections=detections, annotations=tmp_path,
+    args = Namespace(manifest=manifest_path, split="full_diagnostic", detections=detections, annotations=tmp_path,
                      calibrations=tmp_path, thresholds="0.3,0.5", camera_a="C1",
                      camera_b="C3", output=tmp_path / "output")
     monkeypatch.setattr(ground, "parse_args", lambda: args)

@@ -4,6 +4,14 @@ import argparse
 import json
 from pathlib import Path
 
+from mct_research.wildtrack_integrity import (
+    add_manifest_arguments,
+    load_manifest,
+    select_frames,
+    select_rows,
+    write_measurement_metadata,
+)
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import linear_sum_assignment
@@ -43,6 +51,7 @@ def parse_args() -> argparse.Namespace:
             "results/wildtrack_detection_iou_analysis_C1_C6"
         ),
     )
+    add_manifest_arguments(parser)
     return parser.parse_args()
 
 
@@ -63,8 +72,9 @@ def load_gt(
     annotations_root: Path,
     frame_number: int,
     camera_name: str,
+    annotation_path: Path | None = None,
 ) -> pd.DataFrame:
-    annotation_path = (
+    annotation_path = annotation_path or (
         annotations_root / f"{frame_number:08d}.json"
     )
 
@@ -98,7 +108,7 @@ def load_gt(
             }
         )
 
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=["person_id", "x1", "y1", "x2", "y2"])
 
 
 def pairwise_iou(
@@ -180,6 +190,8 @@ def optimal_assignment(
 
 def main() -> None:
     args = parse_args()
+    manifest = load_manifest(args.manifest)
+    frames = select_frames(manifest, args.split)
 
     detections_path = args.detections.resolve()
     annotations_root = args.annotations.resolve()
@@ -193,7 +205,7 @@ def main() -> None:
         if value.strip()
     ]
 
-    detections = pd.read_csv(detections_path)
+    detections = pd.read_csv(detections_path, dtype={"frame_name": str})
     detections["frame"] = detections["frame"].astype(int)
 
     required = {
@@ -213,13 +225,14 @@ def main() -> None:
         )
 
     cameras = [args.camera_a, args.camera_b]
-    frame_numbers = sorted(detections["frame"].unique())
+    detections = select_rows(detections, manifest, frames, cameras)
 
     metric_rows: list[dict] = []
     pair_rows: list[dict] = []
     iou_rows: list[dict] = []
 
-    for frame_number in frame_numbers:
+    for frame_row in frames.itertuples(index=False):
+        frame_number = int(frame_row.frame_name)
         gt_by_camera: dict[str, pd.DataFrame] = {}
         assignment_by_camera: dict[
             str,
@@ -230,7 +243,7 @@ def main() -> None:
         for camera in cameras:
             predictions = (
                 detections[
-                    (detections["frame"] == frame_number)
+                    (detections["frame_name"] == frame_row.frame_name)
                     & (detections["camera_id"] == camera)
                 ]
                 .reset_index(drop=True)
@@ -240,6 +253,7 @@ def main() -> None:
                 annotations_root=annotations_root,
                 frame_number=int(frame_number),
                 camera_name=camera,
+                annotation_path=Path(frame_row.annotation_path),
             )
 
             assignments = optimal_assignment(
@@ -255,6 +269,7 @@ def main() -> None:
                 iou_rows.append(
                     {
                         "frame": int(frame_number),
+                        "frame_name": frame_row.frame_name,
                         "camera_id": camera,
                         "person_id": int(
                             ground_truth.iloc[gt_index]["person_id"]
@@ -295,6 +310,7 @@ def main() -> None:
                     {
                         "threshold_iou": threshold,
                         "frame": int(frame_number),
+                        "frame_name": frame_row.frame_name,
                         "camera_id": camera,
                         "gt_count": len(ground_truth),
                         "prediction_count": len(predictions),
@@ -340,6 +356,7 @@ def main() -> None:
                 {
                     "threshold_iou": threshold,
                     "frame": int(frame_number),
+                    "frame_name": frame_row.frame_name,
                     "common_gt_pairs": len(common_gt),
                     "both_detected_pairs": len(both_detected),
                 }
@@ -347,7 +364,7 @@ def main() -> None:
 
     per_frame_metrics = pd.DataFrame(metric_rows)
     per_frame_pairs = pd.DataFrame(pair_rows)
-    assigned_ious = pd.DataFrame(iou_rows)
+    assigned_ious = pd.DataFrame(iou_rows, columns=["frame", "camera_id", "person_id", "assigned_iou"])
 
     camera_summary = (
         per_frame_metrics.groupby(
@@ -514,6 +531,9 @@ def main() -> None:
     print(iou_summary.round(4).to_string(index=False))
     print()
     print(f"Результаты: {args.output.resolve()}")
+
+    write_measurement_metadata(args.output, args.manifest, args.split,
+                               "active_diagnostic_pipeline")
 
 
 if __name__ == "__main__":
