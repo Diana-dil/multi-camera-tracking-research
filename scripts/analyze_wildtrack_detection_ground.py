@@ -8,6 +8,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
+
+from mct_research.wildtrack_geometry import position_id_to_world_m
 from scipy.optimize import linear_sum_assignment
 
 
@@ -173,21 +175,6 @@ def image_point_to_ground(
     return world_point_cm[:2] / 100.0
 
 
-def position_id_to_world_m(
-    position_id: int,
-) -> np.ndarray:
-    grid_x = position_id % 480
-    grid_y = position_id // 480
-
-    return np.array(
-        [
-            -3.0 + 0.025 * grid_x,
-            -9.0 + 0.025 * grid_y,
-        ],
-        dtype=np.float64,
-    )
-
-
 def camera_to_view_number(
     camera_name: str,
 ) -> int:
@@ -241,7 +228,7 @@ def load_gt(
         if view is None or not valid_view(view):
             continue
 
-        position_id = int(person["positionID"])
+        position_id = person["positionID"]
         point = position_id_to_world_m(position_id)
 
         rows.append(
@@ -298,6 +285,7 @@ def project_detections(
 def optimal_assignment(
     predictions: pd.DataFrame,
     ground_truth: pd.DataFrame,
+    radius: float,
 ) -> list[tuple[int, int, float]]:
     if predictions.empty or ground_truth.empty:
         return []
@@ -316,9 +304,23 @@ def optimal_assignment(
         axis=2,
     )
 
-    pred_indices, gt_indices = (
-        linear_sum_assignment(distance_matrix)
-    )
+    return threshold_aware_assignment(distance_matrix, radius)
+
+
+def threshold_aware_assignment(
+    distance_matrix: np.ndarray, radius: float,
+) -> list[tuple[int, int, float]]:
+    """Maximize strict-radius cardinality, then minimize total distance."""
+    if not np.isfinite(radius) or radius <= 0:
+        raise ValueError("radius must be positive and finite")
+    if distance_matrix.size == 0:
+        return []
+    valid = distance_matrix < radius
+    # Every assignment has k edges. An invalid-edge penalty greater than
+    # k times the maximum valid cost makes cardinality dominate distance.
+    k = min(distance_matrix.shape)
+    costs = np.where(valid, distance_matrix / radius, k + 1.0)
+    pred_indices, gt_indices = linear_sum_assignment(costs)
 
     return [
         (
@@ -335,6 +337,7 @@ def optimal_assignment(
             pred_indices,
             gt_indices,
         )
+        if valid[pred_index, gt_index]
     ]
 
 
@@ -404,7 +407,7 @@ def main() -> None:
         gt_by_camera: dict[str, pd.DataFrame] = {}
         assignments_by_camera: dict[
             str,
-            list[tuple[int, int, float]],
+            dict[float, list[tuple[int, int, float]]],
         ] = {}
 
         for camera in cameras:
@@ -425,43 +428,20 @@ def main() -> None:
                 camera_name=camera,
             )
 
-            assignments = optimal_assignment(
-                predictions=predictions,
-                ground_truth=ground_truth,
-            )
-
             gt_by_camera[camera] = ground_truth
-            assignments_by_camera[camera] = assignments
-
-            for (
-                prediction_index,
-                gt_index,
-                distance_m,
-            ) in assignments:
-                assignment_rows.append(
-                    {
+            assignments_by_camera[camera] = {}
+            for threshold in thresholds:
+                accepted = optimal_assignment(predictions, ground_truth, threshold)
+                assignments_by_camera[camera][threshold] = accepted
+                for prediction_index, gt_index, distance_m in accepted:
+                    assignment_rows.append({
+                        "threshold_m": threshold,
                         "frame": int(frame_number),
                         "camera_id": camera,
-                        "prediction_index": (
-                            prediction_index
-                        ),
-                        "person_id": int(
-                            ground_truth.iloc[
-                                gt_index
-                            ]["person_id"]
-                        ),
-                        "ground_distance_m": (
-                            distance_m
-                        ),
-                    }
-                )
-
-            for threshold in thresholds:
-                accepted = [
-                    assignment
-                    for assignment in assignments
-                    if assignment[2] <= threshold
-                ]
+                        "prediction_index": prediction_index,
+                        "person_id": int(ground_truth.iloc[gt_index]["person_id"]),
+                        "ground_distance_m": distance_m,
+                    })
 
                 true_positive = len(accepted)
                 false_positive = (
@@ -552,7 +532,7 @@ def main() -> None:
             for camera in cameras:
                 ground_truth = gt_by_camera[camera]
                 assignments = (
-                    assignments_by_camera[camera]
+                    assignments_by_camera[camera][threshold]
                 )
 
                 matched_ids[camera] = {
@@ -566,7 +546,6 @@ def main() -> None:
                         gt_index,
                         distance_m,
                     ) in assignments
-                    if distance_m <= threshold
                 }
 
             both_detected = (
@@ -596,9 +575,10 @@ def main() -> None:
         pair_rows
     )
 
-    assignments = pd.DataFrame(
-        assignment_rows
-    )
+    assignments = pd.DataFrame(assignment_rows, columns=[
+        "threshold_m", "frame", "camera_id", "prediction_index",
+        "person_id", "ground_distance_m",
+    ])
 
     camera_summary = (
         per_frame_metrics.groupby(
@@ -753,7 +733,7 @@ def main() -> None:
 
     assignment_summary = (
         assignments.groupby(
-            "camera_id",
+            ["threshold_m", "camera_id"],
             as_index=False,
         )
         .agg(

@@ -9,6 +9,8 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from mct_research.wildtrack_geometry import position_id_to_world_m
+
 
 DATASET_ROOT = Path("data/raw/WILDTRACK")
 ANNOTATIONS_ROOT = DATASET_ROOT / "annotations_positions"
@@ -150,29 +152,6 @@ def load_calibration(
     ).reshape(3, 1)
 
     return camera_matrix, rvec, tvec
-
-
-def position_id_to_world_m(
-    position_id: int,
-) -> np.ndarray:
-    """
-    Перевод positionID в мировые X, Y в метрах.
-
-    Сетка:
-        ширина — 480 позиций;
-        шаг — 0.025 м;
-        начало — (-3, -9) м.
-    """
-    grid_x = position_id % 480
-    grid_y = position_id // 480
-
-    world_x = -3.0 + 0.025 * grid_x
-    world_y = -9.0 + 0.025 * grid_y
-
-    return np.array(
-        [world_x, world_y],
-        dtype=np.float64,
-    )
 
 
 def bbox_foot_point(
@@ -369,11 +348,9 @@ def main() -> None:
 
         for person in annotations:
             person_id = int(person["personID"])
-            position_id = int(person["positionID"])
+            position_id = person["positionID"]
 
-            gt_world_xy = position_id_to_world_m(
-                position_id
-            )
+            gt_world_xy = np.asarray(position_id_to_world_m(position_id)[:2], dtype=np.float64)
 
             views_by_number = {
                 int(view["viewNum"]): view
