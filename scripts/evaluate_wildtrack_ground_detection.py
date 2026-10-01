@@ -32,10 +32,11 @@ def camera_universe(cameras: list[str]) -> str:
     if len(selected) != len(cameras):
         raise ValueError("Select unique cameras")
     scopes = {frozenset(("C1", "C3")): "C1+C3",
+              **{frozenset((f"C{i}",)): f"C{i}" for i in range(1, 8)},
               frozenset(("C1", "C6")): "C1+C6",
               frozenset(f"C{i}" for i in range(1, 8)): "WT7"}
     if frozenset(selected) not in scopes:
-        raise ValueError("Supported camera scopes: C1+C3, C1+C6, or all C1..C7")
+        raise ValueError("Supported camera scopes: one C1..C7, C1+C3, C1+C6, or all C1..C7")
     return scopes[frozenset(selected)]
 
 

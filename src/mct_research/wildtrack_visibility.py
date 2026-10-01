@@ -1,7 +1,8 @@
 """Evaluation universe specification, not an evaluator.
 
 Input persons must already be valid GT persons in AOI. WT7 includes all
-such persons, even without a valid camera bbox. Subsets use OR visibility;
+such persons, even without a valid camera bbox. Single-camera diagnostics
+require visibility in that exact camera. Subsets use OR visibility;
 C1↔C3 consistency uses AND. A bbox containing -1 is camera invisibility,
 never a global ignore flag. viewNum uses WILDTRACK's zero-based numbering.
 """
@@ -21,6 +22,7 @@ def evaluation_visible(person: dict, universe: str) -> bool:
     if universe == "WT7":
         return True
     cameras = {
+        **{f"C{i}": (i - 1,) for i in range(1, 8)},
         "C1+C3": (0, 2),
         "C1+C6": (0, 5),
         "C1↔C3": (0, 2),

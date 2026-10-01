@@ -120,7 +120,8 @@ No historical result files are rewritten by this migration.
 
 `scripts/evaluate_wildtrack_ground_detection.py` requires `--manifest`,
 `--predictions`, an explicit `--split`, `--cameras` and `--output`.
-Supported scopes are C1+C3, C1+C6 and WT7 (all seven cameras). GT uses the
+Supported scopes are single-camera C1..C7, C1+C3, C1+C6 and WT7 (all seven
+cameras). GT uses the
 canonical annotation grid: subsets include valid AOI persons visible in either
 selected camera (OR); WT7 includes all valid AOI persons as specified above.
 AND visibility is not used for detection.
@@ -157,3 +158,37 @@ empty), and `measurement_protocol.json`, including cameras, split, radius, AOI
 policy and SHA256 of manifest/predictions. No fusion/adapter is implicit: per-camera
 observation ledgers require an explicit person-hypothesis export before evaluation.
 This phase adds no identity metrics, model execution or parameter tuning.
+
+## Phase 4D1: per-camera detector + geometry diagnostic
+
+`scripts/adapt_wildtrack_per_camera_ground.py` requires `--manifest`,
+`--detections`, `--camera`, an explicit `--split`, and a new `--output` directory.
+`--calibrations` defaults to `data/raw/WILDTRACK/calibrations`.
+Input uses the current detector's exact fields: `frame_name`, `camera_id`,
+`detection_id`, `foot_u`, `foot_v`; optional `frame_index` is manifest-validated.
+Legacy `frame`-only ledgers are rejected. Every input frame mapping is validated
+before camera/split filtering. Extra GT/crop/confidence/identity fields do not
+affect export; crop creation is not required for projection.
+
+The existing calibration and inverse projection code is shared in
+`src/mct_research/wildtrack_projection.py`, unchanged from the ground diagnostic.
+It uses `intrinsic_zero`, camera extrinsics in centimetres, intersects Z=0 and
+returns metres. Non-finite feet/projections cause a hard error before output.
+
+`predictions.csv` contains `frame_name`, `frame_index`, `camera_id`, `prediction_id`,
+`x_m`, `y_m`, plus `source_detection_id` and zero-based input `source_row`.
+Prediction ID is `camera:frame_name:detection_id:source_row`, deterministic for
+the input ledger and retaining duplicated rows as distinct hypotheses.
+Selected input row count equals output row count. No grouping, deduplication,
+GT-based selection, identity use or AOI filtering occurs in the adapter.
+Out-of-support points remain auditable and are ignored only by the evaluator.
+
+The ground evaluator now accepts one explicit C1..C7 camera. Its GT universe is
+valid AOI persons with a valid bbox in that exact camera. Pair OR and WT7
+semantics remain unchanged. Per-camera results measure detector + projection,
+not fused multi-camera detection or cross-camera association quality.
+
+`measurement_protocol.json` records adapter/protocol ID, camera/split, manifest
+and input hashes, calibration source and file hashes, units, row counts and ID
+mapping. Existing output directories are not overwritten. This adapter does
+not certify historical ledgers as fresh contract-valid detector outputs.
