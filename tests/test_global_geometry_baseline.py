@@ -37,3 +37,13 @@ def test_strict_pair_gate_and_unique_assignments():
     assert rows.global_id.nunique() == 2
     rows, _ = tracker.update(1, sample(['C1', 'C1'], [0.2, 0.3]))
     assert rows.global_id.nunique() == 2
+
+
+def test_local_ids_can_resolve_crossing_but_cannot_override_gate():
+    tracker = module.GlobalGeometryTracker(local_continuity=True)
+    a = sample(['C1','C1'], [0., 1.]).assign(track_id=[10, 11])
+    before, _ = tracker.update(0, a)
+    after, _ = tracker.update(1, a.assign(ground_x_m=[0.65, 0.35]))
+    assert list(before.global_id) == list(after.global_id)
+    outlier, _ = tracker.update(2, a.iloc[:1].assign(ground_x_m=20.))
+    assert outlier.global_id.item() not in set(before.global_id)
