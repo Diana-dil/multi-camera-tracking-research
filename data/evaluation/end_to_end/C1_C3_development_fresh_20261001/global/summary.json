@@ -1,0 +1,22 @@
+{
+  "camera_a": "C1",
+  "camera_b": "C3",
+  "camera_a_observations": 9510,
+  "camera_b_observations": 10479,
+  "camera_a_local_tracks": 843,
+  "camera_b_local_tracks": 873,
+  "common_frames": 320,
+  "frame_level_matches": 2798,
+  "candidate_tracklet_edges": 672,
+  "accepted_tracklet_edges": 201,
+  "global_ids": 1515,
+  "cross_camera_global_ids": 175,
+  "singleton_global_ids": 1340,
+  "multi_tracklet_global_ids": 175,
+  "alpha": 0.75,
+  "geometry_threshold_m": 2.0,
+  "acceptance_cost": 0.5,
+  "min_votes": 2,
+  "min_support_ratio": 0.3,
+  "max_same_camera_overlap": 0
+}

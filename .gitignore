@@ -25,7 +25,11 @@ Thumbs.db
 
 # Datasets
 data/raw/
-data/processed/
+data/processed/*
+!data/processed/wildtrack_C1_C3_development_measurement_v1/
+data/processed/wildtrack_C1_C3_development_measurement_v1/*
+!data/processed/wildtrack_C1_C3_development_measurement_v1/detections.csv
+!data/processed/wildtrack_C1_C3_development_measurement_v1/config.json
 data/annotations/
 data/samples/
 
@@ -61,7 +65,18 @@ external/
 .cache/
 
 # Generated evaluation data
-data/evaluation/
+data/evaluation/*
+!data/evaluation/manifests/
+data/evaluation/manifests/*
+!data/evaluation/manifests/WT_C1_C3_GROUND_V1.csv
+!data/evaluation/end_to_end/
+data/evaluation/end_to_end/*
+!data/evaluation/end_to_end/C1_C3_development_fresh_20261001/
+
+# Versioned fresh development snapshot and presentation videos
+!data/evaluation/end_to_end/C1_C3_development_fresh_20261001/C1/embeddings.npy
+!data/evaluation/end_to_end/C1_C3_development_fresh_20261001/C3/embeddings.npy
+!data/demo/presentation_20261001/*.mp4
 
 # Python packaging artifacts
 *.egg-info/

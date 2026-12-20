@@ -1,0 +1,6 @@
+{
+  "split": "development",
+  "manifest_sha256": "4b36672c38055182dce38af0f81745e0078f99a70003686d5a2d20b84d2ae617",
+  "ledger_sha256": "c8dea6662e7f3d327997b620af80dae6c84631ab80df5e20e4931e8eae7cefb5",
+  "adapter": "source_row+1 is reference ID only; bbox dimensions derived; GT fields excluded"
+}

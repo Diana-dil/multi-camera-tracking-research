@@ -1,0 +1,2 @@
+﻿camera_a,camera_b,camera_a_observations,camera_b_observations,camera_a_local_tracks,camera_b_local_tracks,common_frames,frame_level_matches,candidate_tracklet_edges,accepted_tracklet_edges,global_ids,cross_camera_global_ids,singleton_global_ids,multi_tracklet_global_ids,alpha,geometry_threshold_m,acceptance_cost,min_votes,min_support_ratio,max_same_camera_overlap
+C1,C3,9510,10479,843,873,320,2839,749,201,1515,180,1335,180,1.0,2.0,0.5,2,0.3,0

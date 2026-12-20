@@ -1,0 +1,23 @@
+{
+  "iou_threshold": 0.5,
+  "frames_evaluated": 640,
+  "gt_detections": 12233,
+  "pred_detections": 19989,
+  "true_positives": 8500,
+  "false_positives": 11489,
+  "false_negatives": 3733,
+  "precision": 0.425234,
+  "recall": 0.694842,
+  "mota": -0.439058,
+  "motp_iou": 0.707434,
+  "id_switches": 2382,
+  "fragmentations": 1825,
+  "mostly_tracked": 86,
+  "mostly_lost": 20,
+  "idtp": 5489,
+  "idfp": 14500,
+  "idfn": 6744,
+  "id_precision": 0.274601,
+  "id_recall": 0.448704,
+  "idf1": 0.340699
+}

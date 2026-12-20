@@ -1,0 +1,17 @@
+{
+  "split": "development",
+  "timestamps": 320,
+  "camera_frame_slots": 640,
+  "iou_threshold": 0.5,
+  "aoi_gate": "none for image identity diagnostic; all detector rows retained",
+  "evaluator": "mct_research.evaluation.evaluate_tracking: identity mapping over per-frame IoU matches",
+  "warning": "research diagnostic, not official certified IDF1; MOTA switches across camera slots are not interpretable and not reported",
+  "counts": {
+    "C1_local_tracks": 843,
+    "C3_local_tracks": 873,
+    "global_ids": 1515,
+    "cross_camera_global_ids": 180,
+    "gt_camera_observations": 12233,
+    "pred_camera_observations": 19989
+  }
+}

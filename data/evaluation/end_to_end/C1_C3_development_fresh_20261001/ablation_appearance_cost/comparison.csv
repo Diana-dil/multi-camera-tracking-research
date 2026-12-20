@@ -1,0 +1,4 @@
+Method,IDP,IDR,IDF1
+Local IDs without cross-camera merging,0.203362,0.332298,0.252312
+Appearance-only cost + 2 m geometry gate,0.274601,0.448704,0.340699
+Appearance + geometry cost,0.274851,0.449113,0.341009

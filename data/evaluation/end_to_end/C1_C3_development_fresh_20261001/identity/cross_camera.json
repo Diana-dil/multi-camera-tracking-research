@@ -1,0 +1,15 @@
+{
+  "gt_person_timestamps_visible_both": 4323,
+  "gt_unique_persons_visible_both": 232,
+  "detectable_both_iou_0_5": 2352,
+  "same_global_id": 1443,
+  "different_global_id": 909,
+  "system_cross_camera_pairs": 2367,
+  "xc_tp": 1443,
+  "xc_fp": 924,
+  "xc_fn": 2880,
+  "xc_precision": 0.6096324461343473,
+  "xc_recall": 0.3337959750173491,
+  "xc_f1": 0.431390134529148,
+  "conditional_same_id_rate": 0.6135204081632653
+}

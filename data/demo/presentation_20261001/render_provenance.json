@@ -1,0 +1,106 @@
+{
+  "source": "fresh development end-to-end outputs, not a fresh raw-image demo rerun",
+  "commands": [
+    [
+      "C:\\Diplom\\multi-camera-tracking-research\\.venv\\Scripts\\python.exe",
+      "C:\\Diplom\\multi-camera-tracking-research\\scripts\\visualize_wildtrack_global_tracks.py",
+      "--global-observations",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\global\\global_observations.csv",
+      "--global-tracks",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\global\\global_tracks.csv",
+      "--dataset-root",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\raw\\WILDTRACK",
+      "--camera-a",
+      "C1",
+      "--camera-b",
+      "C3",
+      "--fps",
+      "2",
+      "--panel-width",
+      "960",
+      "--show",
+      "all",
+      "--min-global-observations",
+      "1",
+      "--show-local-ids",
+      "--start-frame-ordinal",
+      "295",
+      "--end-frame-ordinal",
+      "319",
+      "--output",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\demo\\presentation_20261001\\01_full_system.mp4"
+    ],
+    [
+      "C:\\Diplom\\multi-camera-tracking-research\\.venv\\Scripts\\python.exe",
+      "C:\\Diplom\\multi-camera-tracking-research\\scripts\\visualize_wildtrack_global_tracks.py",
+      "--global-observations",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\global\\global_observations.csv",
+      "--global-tracks",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\global\\global_tracks.csv",
+      "--dataset-root",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\raw\\WILDTRACK",
+      "--camera-a",
+      "C1",
+      "--camera-b",
+      "C3",
+      "--fps",
+      "2",
+      "--panel-width",
+      "960",
+      "--show",
+      "all",
+      "--min-global-observations",
+      "1",
+      "--show-local-ids",
+      "--start-frame-ordinal",
+      "300",
+      "--end-frame-ordinal",
+      "319",
+      "--highlight-global-id",
+      "714",
+      "--verified-gt-person",
+      "115",
+      "--output",
+      "C:\\Diplom\\multi-camera-tracking-research\\data\\demo\\presentation_20261001\\02_focus_success.mp4"
+    ]
+  ],
+  "source_sha256": {
+    "data\\evaluation\\manifests\\WT_C1_C3_GROUND_V1.csv": "4b36672c38055182dce38af0f81745e0078f99a70003686d5a2d20b84d2ae617",
+    "data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\global\\global_observations.csv": "7cd6633b76ee5847a11c0de157e385e643cae2119d14e00fae0c3554bc0c8e98",
+    "data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\C1\\observations.csv": "b888c1f3b1a5c5fc87d81f573af384630309f57a2c96ed885b30157ff2f9890b",
+    "data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\C3\\observations.csv": "94006db6b6d334b0b64b95ac2d9e13de881d0f987c0d7bc103abe82c341650da"
+  },
+  "render_checks": [
+    {
+      "file": "01_full_system.mp4",
+      "decoded_frames": 25,
+      "fps": 2,
+      "size": [
+        1920,
+        650
+      ]
+    },
+    {
+      "file": "02_focus_success.mp4",
+      "decoded_frames": 20,
+      "fps": 2,
+      "size": [
+        1920,
+        650
+      ]
+    }
+  ],
+  "success": {
+    "gt_person_id": 115,
+    "c1_local_track_id": 471,
+    "c3_local_track_id": 424,
+    "global_id": 714,
+    "first_frame_name": "00001500",
+    "last_frame_name": "00001595",
+    "num_verified_timestamps": 20
+  },
+  "all_observations": true,
+  "minimum_global_observations": 1,
+  "interpolation": false,
+  "manual_ids": false
+}

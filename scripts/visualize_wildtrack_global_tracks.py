@@ -89,6 +89,12 @@ def parse_args() -> argparse.Namespace:
         required=True,
     )
 
+    parser.add_argument("--start-frame-ordinal", type=int)
+    parser.add_argument("--end-frame-ordinal", type=int)
+    parser.add_argument("--show-local-ids", action="store_true")
+    parser.add_argument("--highlight-global-id", type=int)
+    parser.add_argument("--verified-gt-person", type=int)
+
     return parser.parse_args()
 
 
@@ -235,7 +241,15 @@ def annotate_panel(
     rows: pd.DataFrame,
     camera: str,
     frame_name: str,
+    show_local_ids: bool = False,
+    highlight_global_id: int | None = None,
+    panel_width: int = 960,
+    verified_gt_person: int | None = None,
 ) -> np.ndarray:
+    if show_local_ids:
+        return annotate_presentation_panel(image, rows, camera, frame_name,
+                                           panel_width, highlight_global_id,
+                                           verified_gt_person)
     annotated = image.copy()
 
     for row in rows.itertuples(
@@ -332,6 +346,78 @@ def annotate_panel(
     )
 
     return annotated
+
+
+def annotate_presentation_panel(image, rows, camera, frame_name, panel_width,
+                                highlighted_id=None, verified_gt_person=None):
+    """Render every supplied observation; transforms coordinates for display only."""
+    panel = resize_panel(image, panel_width)
+    scale = panel_width / image.shape[1]
+    header_height = 110
+    result = cv2.copyMakeBorder(panel, header_height, 0, 0, 0,
+                                cv2.BORDER_CONSTANT, value=(24, 18, 14))
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(result, f'{camera} | frame {frame_name} | observations: {len(rows)}',
+                (14, 28), font, .65, (255, 255, 255), 2, cv2.LINE_AA)
+    if highlighted_id is not None:
+        selected = rows[rows.global_id == highlighted_id]
+        local = ','.join(str(int(v)) for v in selected.track_id) or 'absent'
+        cv2.putText(result, f'Selected identity: GLOBAL {highlighted_id} | {camera} LOCAL {local}',
+                    (14, 60), font, .65, (255, 255, 255), 2, cv2.LINE_AA)
+        if verified_gt_person is not None:
+            cv2.putText(result, f'verified GT person = {verified_gt_person} (verification only)',
+                        (14, 88), font, .45, (190, 190, 190), 1, cv2.LINE_AA)
+    else:
+        cv2.putText(result, 'All saved observations | same color = same predicted GLOBAL ID',
+                    (14, 63), font, .5, (210, 210, 210), 1, cv2.LINE_AA)
+        cv2.putText(result, 'No interpolation, ID correction or GT boxes',
+                    (14, 87), font, .45, (190, 190, 190), 1, cv2.LINE_AA)
+    occupied=[]
+    labels=[]
+    ordered = rows.copy()
+    ordered['_selected'] = ordered.global_id.eq(highlighted_id)
+    ordered = ordered.sort_values('_selected', ascending=False, kind='stable')
+    for row in ordered.itertuples(index=False):
+        identity=int(row.global_id)
+        color=color_for_id(identity)
+        selected=identity==highlighted_id
+        if highlighted_id is not None and not selected:
+            color=tuple(int(c*.75) for c in color)
+        x1,y1,x2,y2=(int(round(float(getattr(row,c))*scale)) for c in ('x1','y1','x2','y2'))
+        y1+=header_height; y2+=header_height
+        cv2.rectangle(result,(x1,y1),(x2,y2),color,6 if selected else 2)
+        global_text=f'GLOBAL {identity}'
+        local_text=f'LOCAL {int(row.track_id)}'
+        width=max(cv2.getTextSize(global_text,font,.48,1)[0][0],cv2.getTextSize(local_text,font,.38,1)[0][0])+8
+        candidates=[(x1,y1-33)]
+        candidates += [(x1+dx*(width+6),y1-33-35*k) for k in range(5) for dx in (0,-1,1)]
+        candidates += [(x1+dx*(width+6),y2+6+35*k) for k in range(4) for dx in (0,-1,1)]
+        # Dense crowds still keep every label: use the nearest free label slot.
+        grid=[(gx,gy) for gy in range(header_height,result.shape[0]-33,35)
+              for gx in range(2,panel_width-width-1,width+6)]
+        grid.sort(key=lambda xy:abs(xy[0]-x1)+abs(xy[1]-(y1-33)))
+        candidates += grid
+        tx,ty=max(2,min(x1,panel_width-width-2)),max(header_height,y1-33)
+        for cx,cy in candidates:
+            if cy<header_height or cy>result.shape[0]-34:
+                continue
+            cx=max(2,min(cx,panel_width-width-2))
+            rectangle=(cx,cy,cx+width,cy+32)
+            if not any(rectangle[0]<b[2] and rectangle[2]>b[0] and rectangle[1]<b[3] and rectangle[3]>b[1] for b in occupied):
+                tx,ty=cx,cy;break
+        occupied.append((tx,ty,tx+width,ty+32))
+        labels.append((tx,ty,width,global_text,local_text,color,selected))
+        if abs(ty-(y1-33))>5 or abs(tx-x1)>5:
+            cv2.line(result,(tx+width//2,ty+32),(x1,y1),color,1)
+    # Paint labels after all boxes/leader lines, so later observations cannot
+    # overwrite the selected identity text or any other label.
+    for tx,ty,width,global_text,local_text,color,selected in labels:
+        cv2.rectangle(result,(tx,ty),(tx+width,ty+32),(15,15,15),-1)
+        if selected:
+            cv2.rectangle(result,(tx,ty),(tx+width,ty+32),color,1)
+        cv2.putText(result,global_text,(tx+3,ty+13),font,.48,(255,255,255),1,cv2.LINE_AA)
+        cv2.putText(result,local_text,(tx+3,ty+28),font,.38,(235,235,235),1,cv2.LINE_AA)
+    return result
 
 
 def resize_panel(
@@ -523,6 +609,10 @@ def main() -> None:
     common_frames = sorted(
         frames_a & frames_b
     )
+    if args.start_frame_ordinal is not None:
+        common_frames = [f for f in common_frames if f >= args.start_frame_ordinal]
+    if args.end_frame_ordinal is not None:
+        common_frames = [f for f in common_frames if f <= args.end_frame_ordinal]
 
     if args.max_frames > 0:
         common_frames = common_frames[
@@ -583,6 +673,8 @@ def main() -> None:
     panel_height = (
         first_panel.shape[0]
     )
+    if args.show_local_ids:
+        panel_height += 110
 
     args.output.parent.mkdir(
         parents=True,
@@ -717,6 +809,10 @@ def main() -> None:
                 rows=rows_a,
                 camera=args.camera_a,
                 frame_name=frame_name_a,
+                show_local_ids=args.show_local_ids,
+                highlight_global_id=args.highlight_global_id,
+                panel_width=args.panel_width,
+                verified_gt_person=args.verified_gt_person,
             )
 
             panel_b = annotate_panel(
@@ -724,6 +820,10 @@ def main() -> None:
                 rows=rows_b,
                 camera=args.camera_b,
                 frame_name=frame_name_b,
+                show_local_ids=args.show_local_ids,
+                highlight_global_id=args.highlight_global_id,
+                panel_width=args.panel_width,
+                verified_gt_person=args.verified_gt_person,
             )
 
             panel_a = resize_panel(

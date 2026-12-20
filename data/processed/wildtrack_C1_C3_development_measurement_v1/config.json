@@ -1,0 +1,11 @@
+{
+  "camera_a": "C1",
+  "camera_b": "C3",
+  "frames": 320,
+  "model": "yolo11n.pt",
+  "imgsz": 1280,
+  "confidence_threshold": 0.25,
+  "nms_iou_threshold": 0.7,
+  "gt_match_iou_threshold": 0.5,
+  "device": "0"
+}

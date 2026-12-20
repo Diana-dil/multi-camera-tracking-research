@@ -1,0 +1,7 @@
+{
+  "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+  "manifest": "C:\\Diplom\\multi-camera-tracking-research\\data\\evaluation\\manifests\\WT_C1_C3_GROUND_V1.csv",
+  "split": "development",
+  "role": "active_diagnostic_pipeline",
+  "independent_test": false
+}

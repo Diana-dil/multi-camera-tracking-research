@@ -1,0 +1,14 @@
+{
+  "source_observations": "C:\\Diplom\\multi-camera-tracking-research\\data\\evaluation\\end_to_end\\C1_C3_development_fresh_20261001\\inputs\\C1\\observations.csv",
+  "camera": "C1",
+  "detections": 9510,
+  "model_name": "osnet_ain_x1_0",
+  "weights": "C:\\Diplom\\multi-camera-tracking-research\\models\\reid\\osnet_ain_x1_0_msmt17_256x128_amsgrad_ep50_lr0.0015_coslr_b64_fb10_softmax_labsmth_flip_jitter.pth",
+  "device": "cuda",
+  "alpha": 0.75,
+  "geometry_weight": 0.25,
+  "max_distance_per_frame_m": 2.0,
+  "max_gap": 3,
+  "acceptance_cost": 0.5,
+  "embedding_momentum": 0.8
+}

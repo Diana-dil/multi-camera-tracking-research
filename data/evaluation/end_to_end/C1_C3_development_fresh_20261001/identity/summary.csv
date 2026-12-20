@@ -1,0 +1,3 @@
+system,iou_threshold,frames_evaluated,gt_detections,pred_detections,true_positives,false_positives,false_negatives,precision,recall,mota,motp_iou,id_switches,fragmentations,mostly_tracked,mostly_lost,idtp,idfp,idfn,id_precision,id_recall,idf1
+local,0.5,640,12233,19989,8500,11489,3733,0.425234,0.694842,-0.671544,0.707434,5226,1825,86,20,4065,15924,8168,0.203362,0.332298,0.252312
+global,0.5,640,12233,19989,8500,11489,3733,0.425234,0.694842,-0.436442,0.707434,2350,1825,86,20,5494,14495,6739,0.274851,0.449113,0.341009
