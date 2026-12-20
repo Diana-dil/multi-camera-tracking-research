@@ -47,3 +47,21 @@ def test_local_ids_can_resolve_crossing_but_cannot_override_gate():
     assert list(before.global_id) == list(after.global_id)
     outlier, _ = tracker.update(2, a.iloc[:1].assign(ground_x_m=20.))
     assert outlier.global_id.item() not in set(before.global_id)
+
+
+def test_velocity_preserves_identity_through_crossing_inside_gate():
+    tracker = module.GlobalGeometryTracker(motion=True)
+    def step(t, xy):
+        rows, _ = tracker.update(t, sample(['C1', 'C1'], xy))
+        return list(rows.global_id)
+    ids = step(0, [0., 2.])
+    assert step(1, [0.7, 1.3]) == ids
+    assert step(2, [1.2, 0.8]) == ids
+
+
+def test_unique_recent_link_has_priority_over_unlinked_nearby_detection():
+    tracker = module.GlobalGeometryTracker(reserve_links=True)
+    old, _ = tracker.update(0, sample(['C1'], [0.]).assign(track_id=[42]))
+    new, _ = tracker.update(1, sample(['C1','C1'], [0.01, 0.6]).assign(track_id=[7,42]))
+    assert new.loc[new.track_id == 42, 'global_id'].item() == old.global_id.item()
+    assert new.global_id.nunique() == 2
