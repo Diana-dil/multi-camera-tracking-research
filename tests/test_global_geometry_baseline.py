@@ -65,3 +65,38 @@ def test_unique_recent_link_has_priority_over_unlinked_nearby_detection():
     new, _ = tracker.update(1, sample(['C1','C1'], [0.01, 0.6]).assign(track_id=[7,42]))
     assert new.loc[new.track_id == 42, 'global_id'].item() == old.global_id.item()
     assert new.global_id.nunique() == 2
+
+
+def test_relaxed_gate_only_for_linked_person_and_camera():
+    for camera, local, expected in [('C1', 7, True), ('C3', 7, False), ('C1', 8, False)]:
+        tracker = module.GlobalGeometryTracker(link_radius=2., allow_unmatched=True)
+        before, _ = tracker.update(0, sample(['C1'], [0.]).assign(track_id=7))
+        after, _ = tracker.update(1, sample([camera], [1.6]).assign(track_id=local))
+        assert (before.global_id.item() == after.global_id.item()) == expected
+
+
+def test_reid_prefers_visual_match_over_closer_impostor():
+    import numpy as np
+    rows = sample(['C1', 'C3', 'C3'], [0., .1, .6]).assign(
+        track_id=[10, 22, 33], frame_name='00000000', frame_index=0,
+        local_embedding_index=[0, 1, 0])
+    features = {'C1': np.array([[1., 0.]]), 'C3': np.eye(2)}
+    online, _ = module.GlobalGeometryTracker().update(0, rows, features=features)
+    saved, _ = module.GlobalGeometryTracker().update(0, rows, links=[(10, 33)])
+    assert online.global_id.tolist() == saved.global_id.tolist() == [1, 2, 1]
+    with pytest.raises(ValueError, match='one-to-one'):
+        module.GlobalGeometryTracker().update(0, rows, links=[(10, 33), (10, 22)])
+    singles, _ = module.GlobalGeometryTracker().update(0, rows, links=[])
+    assert singles.global_id.nunique() == 3
+
+
+def test_pair_diagnostic_keeps_unmatched_boxes_separate_from_wrong_ids():
+    pred = pd.DataFrame({'camera_id': ['C1', 'C3'] * 3, 'global_id': [1,1,2,2,3,3],
+                         'track_id': [9,8,9,8,9,8], 'source_row': range(6),
+                         'frame_index': [0,0,1,1,2,2], 'x1': 0, 'x2': 10, 'y1': 0, 'y2': 10})
+    gt = pred.iloc[:5].copy()
+    gt['frame_index'] = range(5)
+    gt['track_id'] = [40,40,40,41,40]
+    result = module.association_diagnostics(pred, gt)
+    assert (result['same_person'], result['different_people'], result['unresolved']) == (1, 1, 1)
+    assert result['global_changes_same_local'] == result['adjacent_transitions'] == 2
