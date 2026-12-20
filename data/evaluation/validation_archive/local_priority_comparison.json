@@ -1,0 +1,78 @@
+{
+  "split": "validation",
+  "source": "September archive of projected observations and simultaneous ReID/geometry pairs",
+  "identity_protocol": "Pooled camera slots, IoU >= 0.5, identity assignment over image matches",
+  "start_frame": "00001600",
+  "end_frame": "00001795",
+  "timestamps": 40,
+  "cameras": [
+    "C1",
+    "C3"
+  ],
+  "observations": 1853,
+  "gt_observations": 1170,
+  "tracker_options": {
+    "local_continuity": true,
+    "link_radius": 2.0,
+    "allow_unmatched": true
+  },
+  "input_sha256": {
+    "global_tracks_review_20260929_020034.zip": "4fc2262b4b6cf85c3c1cdc4c6cf3313208d8cdcd683660c9406014ffd715a0dc",
+    "wildtrack_annotations_20260929_020718.zip": "3ef41551f2366a497987c449cce0a3c35139e72bde30b91b4287e58b4bdb76e9",
+    "WT_C1_C3_GROUND_V1.csv": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac"
+  },
+  "runs": {
+    "baseline": {
+      "reserve_links": false,
+      "identity": {
+        "idtp": 643,
+        "idfp": 1210,
+        "idfn": 527,
+        "idf1": 0.425405
+      },
+      "global_ids": 124,
+      "continuity": {
+        "recovery_endpoints": {
+          "same": 0,
+          "different": 0,
+          "unresolved": 0
+        },
+        "matched_returns": 64,
+        "same_id_on_return": 41,
+        "pairs": 238,
+        "same_person": 199,
+        "different_people": 14,
+        "unresolved": 25,
+        "adjacent_transitions": 648,
+        "global_changes": 29,
+        "global_changes_same_local": 13
+      }
+    },
+    "local_priority": {
+      "reserve_links": true,
+      "identity": {
+        "idtp": 643,
+        "idfp": 1210,
+        "idfn": 527,
+        "idf1": 0.425405
+      },
+      "global_ids": 124,
+      "continuity": {
+        "recovery_endpoints": {
+          "same": 0,
+          "different": 0,
+          "unresolved": 0
+        },
+        "matched_returns": 64,
+        "same_id_on_return": 41,
+        "pairs": 238,
+        "same_person": 199,
+        "different_people": 14,
+        "unresolved": 25,
+        "adjacent_transitions": 648,
+        "global_changes": 28,
+        "global_changes_same_local": 12
+      }
+    }
+  }
+}
