@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 from associate_wildtrack_global_tracks import solve_with_unmatched, match_frame, normalize_embeddings
 from mct_research.wildtrack_matching import threshold_aware_assignment
-from mct_research.evaluation import _frame_matches, evaluate_tracking
+from mct_research.evaluation import _frame_matches, box_iou_matrix, evaluate_tracking
 
 RUN = ROOT / 'data/evaluation/end_to_end/C1_C3_development_fresh_20261001'
 XY = ['ground_x_m', 'ground_y_m']
@@ -63,7 +63,7 @@ def compute_links(rows, left, right, features, radius):
 class GlobalGeometryTracker:
     """One update per timestamp. Coordinates in metres, time in sampled ordinals."""
     def __init__(self, pair_radius=2.0, step_radius=1.0, max_gap=3, local_continuity=False, motion=False,
-                 reserve_links=False, link_radius=None, allow_unmatched=False):
+                 reserve_links=False, link_radius=None, allow_unmatched=False, recovery_window=0, recovery_iou=0.):
         if not all(np.isfinite(x) and x > 0 for x in (pair_radius, step_radius)):
             raise ValueError('Distance gates must be positive and finite')
         if max_gap < 1 or int(max_gap) != max_gap:
@@ -75,6 +75,15 @@ class GlobalGeometryTracker:
         if not np.isfinite(self.link_radius) or not step_radius <= self.link_radius <= 2 * step_radius:
             raise ValueError('Linked motion gate must be between one and two step radii')
         self.allow_unmatched = allow_unmatched
+        if recovery_window and (int(recovery_window) != recovery_window or recovery_window <= max_gap):
+            raise ValueError('Recovery window must exceed the active gap in sampled ordinals')
+        if not 0 <= recovery_iou <= 1 or (recovery_iou and not recovery_window):
+            raise ValueError('Recovery IoU needs a valid window and a threshold in [0, 1]')
+        self.recovery_iou = recovery_iou
+        self.last_boxes = {}
+        self.recovery_window = recovery_window
+        self.lost = {}
+        self.recoveries = []
         self.active = {}
         self.motion = motion
         self.next_id = 1
@@ -82,6 +91,33 @@ class GlobalGeometryTracker:
         self.local_continuity = local_continuity or reserve_links or link_radius is not None
         self.local_links = {}
         self.last_frame = -1
+
+    def recover(self, frame, centers, assignments, boxes):
+        """Re-use an expired ID only for an isolated nearby unmatched measurement."""
+        self.lost = {gid: state for gid, state in self.lost.items()
+                     if frame - state[0] <= self.recovery_window}
+        if self.recovery_iou:
+            live = self.active.keys() | self.lost.keys()
+            self.last_boxes = {gid: b for gid, b in self.last_boxes.items() if gid in live}
+        available = [j for j in range(len(centers)) if j not in assignments]
+        ids = list(self.lost)
+        if not available or not ids:
+            return
+        near = cdist([self.lost[gid][1] for gid in ids], centers[available]) < self.step_radius
+        if self.recovery_iou:
+            for i, k in zip(*np.nonzero(near)):
+                old = self.last_boxes[ids[i]]
+                new = boxes[available[k]]
+                common = old.keys() & new.keys()
+                near[i, k] = any(box_iou_matrix(old[c][None, :], new[c][None, :])[0, 0]
+                                 >= self.recovery_iou for c in common)
+        # Reject ambiguity in either direction, including multiple returning groups.
+        unique = near & (near.sum(axis=0) == 1) & (near.sum(axis=1)[:, None] == 1)
+        for i, k in zip(*np.nonzero(unique)):
+            gid = ids[i]
+            last_frame, _, _ = self.lost.pop(gid)
+            assignments[available[k]] = gid
+            self.recoveries.append((gid, last_frame, frame))
 
     def update(self, frame, rows, *, links=None, features=None, soft_geometry=False):
         if frame <= self.last_frame:
@@ -109,6 +145,9 @@ class GlobalGeometryTracker:
         paired = {index for group in groups for index in group}
         groups.extend([i] for i in range(len(rows)) if i not in paired)
         centers = np.array([xy[g].mean(axis=0) for g in groups]).reshape(-1, 2)
+        if self.recovery_window:
+            self.lost.update({gid: state for gid, state in self.active.items()
+                              if self.max_gap < frame - state[0] <= self.recovery_window})
         self.active = {gid: state for gid, state in self.active.items()
                        if frame - state[0] <= self.max_gap}
         ids = list(self.active)
@@ -159,6 +198,13 @@ class GlobalGeometryTracker:
                         costs[:, j] = np.inf
             solver = solve_with_unmatched if self.allow_unmatched else threshold_aware_assignment
             assignments.update({j: ids[i] for i, j, _ in solver(costs, self.step_radius)})
+        boxes = []
+        if self.recovery_iou:
+            coordinates = rows[['x1', 'y1', 'x2', 'y2']].to_numpy(dtype=float)
+            cameras = rows.camera_id.to_numpy()
+            boxes = [{cameras[i]: coordinates[i].copy() for i in group} for group in groups]
+        if self.recovery_window:
+            self.recover(frame, centers, assignments, boxes)
         labels = np.empty(len(rows), dtype=int)
         points = []
         for j, group in enumerate(groups):
@@ -172,6 +218,8 @@ class GlobalGeometryTracker:
                 measured = (centers[j] - last_position) / (frame - last_frame)
                 velocity = (measured + old_velocity) / 2
             self.active[gid] = (frame, centers[j], velocity)
+            if self.recovery_iou:
+                self.last_boxes[gid] = boxes[j]
             labels[group] = gid
             if self.local_continuity:
                 for index in group:
@@ -190,8 +238,8 @@ def evaluate_image_ids(observations, gt):
     return {k: result.metrics[k] for k in ['idtp', 'idfp', 'idfn', 'idf1']}
 
 
-def association_diagnostics(pred, gt):
-    """Check camera pairs and adjacent-frame continuity only after tracking."""
+def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None):
+    """Evaluate camera pairs, temporal continuity and lost-track returns after tracking."""
     groups = dict(tuple(gt.groupby('frame_index')))
     person_by_source = {}
     for (frame, camera), rows in pred.groupby(['frame_index', 'camera_id']):
@@ -209,14 +257,34 @@ def association_diagnostics(pred, gt):
     history = matched.groupby(['person', 'camera_id'])
     adjacent = history.frame_index.diff() == 1
     changed = adjacent & (history.global_id.diff() != 0)
-    return dict(pairs=len(pairs), same_person=same, different_people=len(both) - same,
+    endpoints = matched.groupby(['frame_index', 'global_id']).person.agg(frozenset)
+    recovery_counts = dict(same=0, different=0, unresolved=0)
+    events = []
+    for gid, last_seen, returned in recoveries:
+        before = endpoints.get((last_seen, gid), frozenset())
+        after = endpoints.get((returned, gid), frozenset())
+        result = 'unresolved'
+        if len(before) == len(after) == 1:
+            result = 'same' if before == after else 'different'
+        recovery_counts[result] += 1
+        events.append((gid, last_seen, returned, result, ' '.join(str(int(p)) for p in sorted(before)),
+                       ' '.join(str(int(p)) for p in sorted(after))))
+    if recovery_csv is not None:
+        pd.DataFrame(events, columns=['global_id', 'last_seen', 'returned', 'endpoint_verdict',
+                                      'gt_ids_before', 'gt_ids_after']).to_csv(recovery_csv, index=False)
+    # Per-camera reappearance after missing image matches (not necessarily occlusion).
+    gap = history.frame_index.diff()
+    returns = gap > 1
+    retained = history.global_id.diff() == 0
+    return dict(recovery_endpoints=recovery_counts, matched_returns=int(returns.sum()),
+                same_id_on_return=int((returns & retained).sum()), pairs=len(pairs), same_person=same, different_people=len(both) - same,
                 unresolved=len(pairs) - len(both), adjacent_transitions=int(adjacent.sum()),
                 global_changes=int(changed.sum()),
                 global_changes_same_local=int((changed & (history.track_id.diff() == 0)).sum()))
 
 
 def run(out, dataset, video, local_continuity=False, motion=False, reserve_links=False,
-        pairing='geometry', link_radius=None, allow_unmatched=False):
+        pairing='geometry', link_radius=None, allow_unmatched=False, recovery_window=0, recovery_iou=0.):
     cached = RUN / 'global/global_observations.csv'
     columns = COLUMNS + (['embedding_index'] if pairing == 'reid' else [])
     data = pd.read_csv(cached, dtype={'frame_name': str}, usecols=columns)
@@ -253,7 +321,7 @@ def run(out, dataset, video, local_continuity=False, motion=False, reserve_links
         raise ValueError('source_row must be unique')
     tracker = GlobalGeometryTracker(local_continuity=local_continuity, motion=motion,
                                     reserve_links=reserve_links, link_radius=link_radius,
-                                    allow_unmatched=allow_unmatched)
+                                    allow_unmatched=allow_unmatched, recovery_window=recovery_window, recovery_iou=recovery_iou)
     frames = dict(tuple(data.groupby('frame_index')))
     results, points = [], []
     for frame in names.index:
@@ -272,7 +340,9 @@ def run(out, dataset, video, local_continuity=False, motion=False, reserve_links
     # Prior global IDs are read only here, after all online predictions are complete.
     reference = pd.read_csv(cached, usecols=['global_id', 'camera_id', 'frame_index', 'x1','y1','x2','y2'])
     metrics = {key: evaluate_image_ids(obs, gt) for key, obs in [('offline', reference), ('online', pred)]}
-    report = dict(diagnostics=association_diagnostics(pred, gt),
+    diagnostics = association_diagnostics(pred, gt, tracker.recoveries, out / 'recoveries.csv')
+    report = dict(diagnostics=diagnostics,
+                  recovery_window=recovery_window, recovery_iou=recovery_iou, recovery_radius_m=tracker.step_radius,
                   link_radius_m_per_ordinal=tracker.link_radius, allow_unmatched=allow_unmatched,
                   pairing=pairing, additional_inputs=hashes,
                   reid_alpha=0.75 if pairing in ('cached-reid', 'reid') else None,
@@ -320,6 +390,10 @@ def main():
     parser.add_argument('--link-radius', type=float, help='Metres per step for recent local links (1 to 2)')
     parser.add_argument('--allow-unmatched', action='store_true',
                         help='Allow a track to end instead of prioritizing the number of assignments')
+    parser.add_argument('--recovery-window', type=int, default=0,
+                        help='Maximum elapsed sampled ordinals for isolated lost-track recovery')
+    parser.add_argument('--recovery-iou', type=float, default=0.,
+                        help='Require overlap with last observed box in a common camera')
     args = parser.parse_args()
     parent = ROOT/'results/industrial_mtmct'
     parent.mkdir(parents=True, exist_ok=True)
@@ -335,7 +409,7 @@ def main():
         output = Path(tmp)/'run'
         output.mkdir()
         run(output, args.dataset, not args.without_video, args.local_continuity, args.motion, args.reserve_links,
-            args.pairing, args.link_radius, args.allow_unmatched)
+            args.pairing, args.link_radius, args.allow_unmatched, args.recovery_window, args.recovery_iou)
         archive = shutil.make_archive(str(Path(tmp)/'run'), 'zip', output)
         Path(archive).rename(destination)
     print(destination)
