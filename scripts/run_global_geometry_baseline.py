@@ -26,7 +26,7 @@ COLUMNS = ['frame_index', 'frame_name', 'camera_id', 'source_row', 'track_id',
 
 class GlobalGeometryTracker:
     """One update per timestamp. Coordinates in metres, time in sampled ordinals."""
-    def __init__(self, pair_radius=2.0, step_radius=1.0, max_gap=3):
+    def __init__(self, pair_radius=2.0, step_radius=1.0, max_gap=3, local_continuity=False):
         if not all(np.isfinite(x) and x > 0 for x in (pair_radius, step_radius)):
             raise ValueError('Distance gates must be positive and finite')
         if max_gap < 1 or int(max_gap) != max_gap:
@@ -36,6 +36,8 @@ class GlobalGeometryTracker:
         self.max_gap = max_gap
         self.active = {}
         self.next_id = 1
+        self.local_continuity = local_continuity
+        self.local_links = {}
         self.last_frame = -1
 
     def update(self, frame, rows):
@@ -58,11 +60,29 @@ class GlobalGeometryTracker:
                        if frame - state[0] <= self.max_gap}
         ids = list(self.active)
         assignments = {}
+        if self.local_continuity:
+            if rows.track_id.isna().any() or rows.duplicated(['camera_id', 'track_id']).any():
+                raise ValueError('Expected one detection per local track and camera at each timestamp')
+            self.local_links = {key: (gid, t) for key, (gid, t) in self.local_links.items()
+                                if frame - t <= self.max_gap}
+            keys = list(zip(rows.camera_id, rows.track_id))
         if ids and groups:
             previous = [self.active[gid][1] for gid in ids]
             gaps = np.array([frame - self.active[gid][0] for gid in ids])
             rate = cdist(previous, centers) / gaps[:, None]
-            assignments = {j: ids[i] for i, j, _ in threshold_aware_assignment(rate, self.step_radius)}
+            costs = rate.copy()
+            if self.local_continuity:
+                # Within the original motion gate, prefer a recent local-ID link.
+                # The assignment still maximizes cardinality first.
+                id_index = {gid: i for i, gid in enumerate(ids)}
+                for j, group in enumerate(groups):
+                    for index in group:
+                        previous_link = self.local_links.get(keys[index])
+                        if previous_link is not None and previous_link[0] in id_index:
+                            i = id_index[previous_link[0]]
+                            if rate[i, j] < self.step_radius:
+                                costs[i, j] = rate[i, j] * 0.25
+            assignments = {j: ids[i] for i, j, _ in threshold_aware_assignment(costs, self.step_radius)}
         labels = np.empty(len(rows), dtype=int)
         points = []
         for j, group in enumerate(groups):
@@ -72,6 +92,9 @@ class GlobalGeometryTracker:
                 self.next_id += 1
             self.active[gid] = (frame, centers[j])
             labels[group] = gid
+            if self.local_continuity:
+                for index in group:
+                    self.local_links[keys[index]] = (gid, frame)
             points.append((frame, gid, *centers[j], len(group)))
         rows['global_id'] = labels
         self.last_frame = frame
@@ -86,7 +109,7 @@ def evaluate_image_ids(observations, gt):
     return {k: result.metrics[k] for k in ['idtp', 'idfp', 'idfn', 'idf1']}
 
 
-def run(out, dataset, video):
+def run(out, dataset, video, local_continuity=False):
     cached = RUN / 'global/global_observations.csv'
     data = pd.read_csv(cached, dtype={'frame_name': str}, usecols=COLUMNS)
     manifest = pd.read_csv(ROOT / 'data/evaluation/manifests/WT_C1_C3_GROUND_V1.csv',
@@ -96,7 +119,7 @@ def run(out, dataset, video):
         raise ValueError('Expected the 320 development timestamps in the saved manifest')
     if data.source_row.duplicated().any():
         raise ValueError('source_row must be unique')
-    tracker = GlobalGeometryTracker()
+    tracker = GlobalGeometryTracker(local_continuity=local_continuity)
     frames = dict(tuple(data.groupby('frame_index')))
     results, points = [], []
     for frame in names.index:
@@ -113,7 +136,8 @@ def run(out, dataset, video):
     # Prior global IDs are read only here, after all online predictions are complete.
     reference = pd.read_csv(cached, usecols=['global_id', 'camera_id', 'frame_index', 'x1','y1','x2','y2'])
     metrics = {key: evaluate_image_ids(obs, gt) for key, obs in [('offline', reference), ('online', pred)]}
-    report = dict(pair_radius_m=tracker.pair_radius, step_radius_m_per_ordinal=tracker.step_radius,
+    report = dict(local_continuity=local_continuity, local_link_cost_multiplier=0.25 if local_continuity else 1.0,
+                  pair_radius_m=tracker.pair_radius, step_radius_m_per_ordinal=tracker.step_radius,
                   max_ordinal_difference=tracker.max_gap, input_sha256=hashlib.sha256(cached.read_bytes()).hexdigest(),
                   split='development', cameras=['C1','C3'], observations=len(pred), timestamps=len(names),
                   ground_points=len(points), global_ids=len(tracks), metrics=metrics,
@@ -144,14 +168,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dataset', type=Path, default=ROOT/'data/raw/WILDTRACK')
     parser.add_argument('--without-video', action='store_true')
+    parser.add_argument('--local-continuity', action='store_true')
     args = parser.parse_args()
     parent = ROOT/'results/industrial_mtmct'
     parent.mkdir(parents=True, exist_ok=True)
-    destination = parent / ('geometry_v1_' + uuid4().hex[:10] + '.zip')
+    prefix = 'geometry_local_' if args.local_continuity else 'geometry_v1_'
+    destination = parent / (prefix + uuid4().hex[:10] + '.zip')
     with TemporaryDirectory(dir=parent) as tmp:
         output = Path(tmp)/'run'
         output.mkdir()
-        run(output, args.dataset, not args.without_video)
+        run(output, args.dataset, not args.without_video, args.local_continuity)
         archive = shutil.make_archive(str(Path(tmp)/'run'), 'zip', output)
         Path(archive).rename(destination)
     print(destination)
