@@ -26,7 +26,7 @@ COLUMNS = ['frame_index', 'frame_name', 'camera_id', 'source_row', 'track_id',
 
 class GlobalGeometryTracker:
     """One update per timestamp. Coordinates in metres, time in sampled ordinals."""
-    def __init__(self, pair_radius=2.0, step_radius=1.0, max_gap=3, local_continuity=False):
+    def __init__(self, pair_radius=2.0, step_radius=1.0, max_gap=3, local_continuity=False, motion=False, reserve_links=False):
         if not all(np.isfinite(x) and x > 0 for x in (pair_radius, step_radius)):
             raise ValueError('Distance gates must be positive and finite')
         if max_gap < 1 or int(max_gap) != max_gap:
@@ -35,8 +35,10 @@ class GlobalGeometryTracker:
         self.step_radius = step_radius
         self.max_gap = max_gap
         self.active = {}
+        self.motion = motion
         self.next_id = 1
-        self.local_continuity = local_continuity
+        self.reserve_links = reserve_links
+        self.local_continuity = local_continuity or reserve_links
         self.local_links = {}
         self.last_frame = -1
 
@@ -71,6 +73,15 @@ class GlobalGeometryTracker:
             gaps = np.array([frame - self.active[gid][0] for gid in ids])
             rate = cdist(previous, centers) / gaps[:, None]
             costs = rate.copy()
+            if self.motion:
+                velocity = np.asarray([self.active[gid][2] for gid in ids])
+                forecasts = previous + gaps[:, None] * velocity
+                residual_rate = cdist(forecasts, centers) / gaps[:, None]
+                # Physical displacement gate stays fixed. Both observed and
+                # estimated speeds are below step_radius, so eligible forecast
+                # residuals are below 2 * step_radius. Scale uniformly.
+                costs = np.where(rate < self.step_radius, residual_rate / 2, np.inf)
+            supported = []
             if self.local_continuity:
                 # Within the original motion gate, prefer a recent local-ID link.
                 # The assignment still maximizes cardinality first.
@@ -81,8 +92,23 @@ class GlobalGeometryTracker:
                         if previous_link is not None and previous_link[0] in id_index:
                             i = id_index[previous_link[0]]
                             if rate[i, j] < self.step_radius:
-                                costs[i, j] = rate[i, j] * 0.25
-            assignments = {j: ids[i] for i, j, _ in threshold_aware_assignment(costs, self.step_radius)}
+                                base = residual_rate[i, j] / 2 if self.motion else rate[i, j]
+                                costs[i, j] = base * 0.25
+                                supported.append((i, j))
+            # Reserve only mutually unique, recent, geometrically admissible links.
+            # All collisions continue through the usual assignment.
+            if self.reserve_links:
+                from collections import Counter
+                distinct = set(supported)
+                by_track = Counter(i for i, _ in distinct)
+                by_group = Counter(j for _, j in distinct)
+                for i, j in distinct:
+                    if by_track[i] == by_group[j] == 1:
+                        assignments[j] = ids[i]
+                        costs[i, :] = np.inf
+                        costs[:, j] = np.inf
+            assignments.update({j: ids[i] for i, j, _ in
+                                threshold_aware_assignment(costs, self.step_radius)})
         labels = np.empty(len(rows), dtype=int)
         points = []
         for j, group in enumerate(groups):
@@ -90,7 +116,12 @@ class GlobalGeometryTracker:
             if gid is None:
                 gid = self.next_id
                 self.next_id += 1
-            self.active[gid] = (frame, centers[j])
+            velocity = np.zeros(2)
+            if self.motion and gid in self.active:
+                last_frame, last_position, old_velocity = self.active[gid]
+                measured = (centers[j] - last_position) / (frame - last_frame)
+                velocity = (measured + old_velocity) / 2
+            self.active[gid] = (frame, centers[j], velocity)
             labels[group] = gid
             if self.local_continuity:
                 for index in group:
@@ -109,7 +140,7 @@ def evaluate_image_ids(observations, gt):
     return {k: result.metrics[k] for k in ['idtp', 'idfp', 'idfn', 'idf1']}
 
 
-def run(out, dataset, video, local_continuity=False):
+def run(out, dataset, video, local_continuity=False, motion=False, reserve_links=False):
     cached = RUN / 'global/global_observations.csv'
     data = pd.read_csv(cached, dtype={'frame_name': str}, usecols=COLUMNS)
     manifest = pd.read_csv(ROOT / 'data/evaluation/manifests/WT_C1_C3_GROUND_V1.csv',
@@ -119,7 +150,7 @@ def run(out, dataset, video, local_continuity=False):
         raise ValueError('Expected the 320 development timestamps in the saved manifest')
     if data.source_row.duplicated().any():
         raise ValueError('source_row must be unique')
-    tracker = GlobalGeometryTracker(local_continuity=local_continuity)
+    tracker = GlobalGeometryTracker(local_continuity=local_continuity, motion=motion, reserve_links=reserve_links)
     frames = dict(tuple(data.groupby('frame_index')))
     results, points = [], []
     for frame in names.index:
@@ -136,7 +167,7 @@ def run(out, dataset, video, local_continuity=False):
     # Prior global IDs are read only here, after all online predictions are complete.
     reference = pd.read_csv(cached, usecols=['global_id', 'camera_id', 'frame_index', 'x1','y1','x2','y2'])
     metrics = {key: evaluate_image_ids(obs, gt) for key, obs in [('offline', reference), ('online', pred)]}
-    report = dict(local_continuity=local_continuity, local_link_cost_multiplier=0.25 if local_continuity else 1.0,
+    report = dict(reserve_links=reserve_links, motion=motion, velocity_update_weight=0.5 if motion else None, local_continuity=tracker.local_continuity, local_link_cost_multiplier=0.25 if tracker.local_continuity else 1.0,
                   pair_radius_m=tracker.pair_radius, step_radius_m_per_ordinal=tracker.step_radius,
                   max_ordinal_difference=tracker.max_gap, input_sha256=hashlib.sha256(cached.read_bytes()).hexdigest(),
                   split='development', cameras=['C1','C3'], observations=len(pred), timestamps=len(names),
@@ -169,15 +200,21 @@ def main():
     parser.add_argument('--dataset', type=Path, default=ROOT/'data/raw/WILDTRACK')
     parser.add_argument('--without-video', action='store_true')
     parser.add_argument('--local-continuity', action='store_true')
+    parser.add_argument('--motion', action='store_true')
+    parser.add_argument('--reserve-links', action='store_true')
     args = parser.parse_args()
     parent = ROOT/'results/industrial_mtmct'
     parent.mkdir(parents=True, exist_ok=True)
     prefix = 'geometry_local_' if args.local_continuity else 'geometry_v1_'
+    if args.motion:
+        prefix += 'motion_'
+    if args.reserve_links:
+        prefix += 'reserved_'
     destination = parent / (prefix + uuid4().hex[:10] + '.zip')
     with TemporaryDirectory(dir=parent) as tmp:
         output = Path(tmp)/'run'
         output.mkdir()
-        run(output, args.dataset, not args.without_video, args.local_continuity)
+        run(output, args.dataset, not args.without_video, args.local_continuity, args.motion, args.reserve_links)
         archive = shutil.make_archive(str(Path(tmp)/'run'), 'zip', output)
         Path(archive).rename(destination)
     print(destination)
