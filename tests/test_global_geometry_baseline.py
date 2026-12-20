@@ -130,3 +130,25 @@ def test_active_track_keeps_priority_over_recovery():
     returned, _ = tracker.update(4, sample(['C1'], [0.1]))
     assert returned.global_id.item() == first.global_id.iloc[1]
     assert not tracker.recoveries
+
+
+def test_new_pair_with_conflicting_recent_ids_requires_consecutive_confirmation():
+    tracker = module.GlobalGeometryTracker(local_continuity=True, confirm_conflicting_pairs=True)
+    rows = sample(['C1', 'C3'], [0., 0.1]).assign(track_id=[42, 44])
+    initial, _ = tracker.update(0, rows, links=[])
+    tentative, _ = tracker.update(1, rows, links=[(42, 44)])
+    assert tentative.global_id.tolist() == initial.global_id.tolist()
+    assert len(tracker.deferred_pairs) == 1
+    confirmed, _ = tracker.update(2, rows, links=[(42, 44)])
+    assert confirmed.global_id.nunique() == 1
+
+
+def test_switch_audit_marks_merge_and_split(tmp_path):
+    rows = pd.DataFrame({
+        'frame_index': [0, 0, 0, 1, 1, 1], 'camera_id': ['C1', 'C1', 'C3'] * 2,
+        'track_id': [10, 11, 20] * 2, 'global_id': [1, 2, 1, 1, 2, 2],
+    })
+    changes = rows.iloc[[-1]].assign(previous_global_id=1)
+    output = tmp_path / 'changes.csv'
+    module.write_switch_audit(rows, changes, output)
+    assert pd.read_csv(output)[['merges_prior_ids', 'splits_prior_id']].iloc[0].tolist() == [True, True]
