@@ -100,3 +100,33 @@ def test_pair_diagnostic_keeps_unmatched_boxes_separate_from_wrong_ids():
     result = module.association_diagnostics(pred, gt)
     assert (result['same_person'], result['different_people'], result['unresolved']) == (1, 1, 1)
     assert result['global_changes_same_local'] == result['adjacent_transitions'] == 2
+
+
+def test_recovery_requires_unique_unexpired_dormant_id():
+    def label_after(positions, elapsed):
+        tracker = module.GlobalGeometryTracker(recovery_window=10)
+        first, _ = tracker.update(0, sample(['C1'] * len(positions), positions))
+        returned, _ = tracker.update(elapsed, sample(['C3'], [0.]))
+        return returned.global_id.item() in set(first.global_id)
+
+    assert label_after([0.], 4)
+    assert not label_after([0., 0.5], 4)
+    assert not label_after([0.], 11)
+
+
+def test_recovery_iou_uses_same_camera():
+    for camera, x, expected in [('C1', 1., True), ('C1', 30., False), ('C3', 1., False)]:
+        tracker = module.GlobalGeometryTracker(recovery_window=10, recovery_iou=0.5)
+        old = sample(['C1'], [0.]).assign(x1=0., y1=0., x2=10., y2=10.)
+        first, _ = tracker.update(0, old)
+        returned, _ = tracker.update(5, old.assign(camera_id=camera, x1=x, x2=x+10.))
+        assert (first.global_id.item() == returned.global_id.item()) == expected
+
+
+def test_active_track_keeps_priority_over_recovery():
+    tracker = module.GlobalGeometryTracker(recovery_window=10)
+    first, _ = tracker.update(0, sample(['C1', 'C1'], [0., 0.8]))
+    tracker.update(1, sample(['C1'], [0.8]))
+    returned, _ = tracker.update(4, sample(['C1'], [0.1]))
+    assert returned.global_id.item() == first.global_id.iloc[1]
+    assert not tracker.recoveries
