@@ -63,7 +63,8 @@ def compute_links(rows, left, right, features, radius):
 class GlobalGeometryTracker:
     """One update per timestamp. Coordinates in metres, time in sampled ordinals."""
     def __init__(self, pair_radius=2.0, step_radius=1.0, max_gap=3, local_continuity=False, motion=False,
-                 reserve_links=False, link_radius=None, allow_unmatched=False, recovery_window=0, recovery_iou=0.):
+                 reserve_links=False, link_radius=None, allow_unmatched=False, recovery_window=0,
+                 recovery_iou=0., confirm_conflicting_pairs=False):
         if not all(np.isfinite(x) and x > 0 for x in (pair_radius, step_radius)):
             raise ValueError('Distance gates must be positive and finite')
         if max_gap < 1 or int(max_gap) != max_gap:
@@ -89,6 +90,11 @@ class GlobalGeometryTracker:
         self.next_id = 1
         self.reserve_links = reserve_links
         self.local_continuity = local_continuity or reserve_links or link_radius is not None
+        if confirm_conflicting_pairs and not self.local_continuity:
+            raise ValueError('Pair confirmation needs local continuity')
+        self.confirm_conflicting_pairs = confirm_conflicting_pairs
+        self.previous_proposals = set()
+        self.deferred_pairs = []
         self.local_links = {}
         self.last_frame = -1
 
@@ -119,6 +125,24 @@ class GlobalGeometryTracker:
             assignments[available[k]] = gid
             self.recoveries.append((gid, last_frame, frame))
 
+    def confirm_pairs(self, frame, pairs, left, right, keys):
+        """Defer a new conflicting pair until it is proposed twice in a row."""
+        previous = self.previous_proposals if frame == self.last_frame + 1 else set()
+        proposed = set()
+        accepted = []
+        for i, j, distance in pairs:
+            a, b = keys[left[i]], keys[right[j]]
+            proposed.add((a, b))
+            prior_a, prior_b = self.local_links.get(a), self.local_links.get(b)
+            conflict = (prior_a is not None and prior_b is not None
+                        and prior_a[1] == prior_b[1] == frame - 1 and prior_a[0] != prior_b[0])
+            if conflict and (a, b) not in previous:
+                self.deferred_pairs.append((frame, a[1], b[1], prior_a[0], prior_b[0], distance))
+            else:
+                accepted.append((i, j, distance))
+        self.previous_proposals = proposed
+        return accepted
+
     def update(self, frame, rows, *, links=None, features=None, soft_geometry=False):
         if frame <= self.last_frame:
             raise ValueError('Expected strictly increasing timestamps')
@@ -141,6 +165,14 @@ class GlobalGeometryTracker:
             pairs = solve_with_unmatched(distances / self.pair_radius, acceptance_cost=0.5)
         else:
             pairs = threshold_aware_assignment(cdist(xy[left], xy[right]), self.pair_radius)
+        if self.local_continuity:
+            if rows.track_id.isna().any() or rows.duplicated(['camera_id', 'track_id']).any():
+                raise ValueError('Expected one detection per local track and camera at each timestamp')
+            self.local_links = {key: (gid, t) for key, (gid, t) in self.local_links.items()
+                                if frame - t <= self.max_gap}
+            keys = list(zip(rows.camera_id, rows.track_id))
+        if self.confirm_conflicting_pairs:
+            pairs = self.confirm_pairs(frame, pairs, left, right, keys)
         groups = [[left[i], right[j]] for i, j, _ in pairs]
         paired = {index for group in groups for index in group}
         groups.extend([i] for i in range(len(rows)) if i not in paired)
@@ -152,12 +184,6 @@ class GlobalGeometryTracker:
                        if frame - state[0] <= self.max_gap}
         ids = list(self.active)
         assignments = {}
-        if self.local_continuity:
-            if rows.track_id.isna().any() or rows.duplicated(['camera_id', 'track_id']).any():
-                raise ValueError('Expected one detection per local track and camera at each timestamp')
-            self.local_links = {key: (gid, t) for key, (gid, t) in self.local_links.items()
-                                if frame - t <= self.max_gap}
-            keys = list(zip(rows.camera_id, rows.track_id))
         if ids and groups:
             previous = [self.active[gid][1] for gid in ids]
             gaps = np.array([frame - self.active[gid][0] for gid in ids])
@@ -238,7 +264,24 @@ def evaluate_image_ids(observations, gt):
     return {k: result.metrics[k] for k in ['idtp', 'idfp', 'idfn', 'idf1']}
 
 
-def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None):
+def write_switch_audit(checked, switches, path):
+    """Mark changes coinciding with a merge or split of consecutive local tracks."""
+    key_columns = ['frame_index', 'camera_id', 'track_id']
+    previous = checked[key_columns + ['global_id']].copy()
+    previous['frame_index'] += 1
+    previous = previous.rename(columns={'global_id': 'previous_global_id'})
+    consecutive = checked[key_columns + ['global_id']].merge(
+        previous, on=key_columns, validate='one_to_one')
+    old_ids_per_group = consecutive.groupby(['frame_index', 'global_id']).previous_global_id.nunique()
+    new_ids_per_group = consecutive.groupby(['frame_index', 'previous_global_id']).global_id.nunique()
+    new_keys = pd.MultiIndex.from_frame(switches[['frame_index', 'global_id']])
+    old_keys = pd.MultiIndex.from_frame(switches[['frame_index', 'previous_global_id']])
+    switches['merges_prior_ids'] = old_ids_per_group.reindex(new_keys, fill_value=0).to_numpy() > 1
+    switches['splits_prior_id'] = new_ids_per_group.reindex(old_keys, fill_value=0).to_numpy() > 1
+    switches.to_csv(path, index=False)
+
+
+def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None, switch_csv=None):
     """Evaluate camera pairs, temporal continuity and lost-track returns after tracking."""
     groups = dict(tuple(gt.groupby('frame_index')))
     person_by_source = {}
@@ -257,6 +300,13 @@ def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None):
     history = matched.groupby(['person', 'camera_id'])
     adjacent = history.frame_index.diff() == 1
     changed = adjacent & (history.global_id.diff() != 0)
+    same_local = history.track_id.diff() == 0
+    if switch_csv is not None:
+        columns = ['frame_index', 'camera_id', 'track_id', 'person', 'global_id']
+        switches = matched.loc[changed & same_local, columns].copy()
+        switches['previous_global_id'] = history.global_id.shift().loc[switches.index].astype(int)
+        switches['person'] = switches.person.astype(int)
+        write_switch_audit(checked, switches, switch_csv)
     endpoints = matched.groupby(['frame_index', 'global_id']).person.agg(frozenset)
     recovery_counts = dict(same=0, different=0, unresolved=0)
     events = []
@@ -280,11 +330,12 @@ def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None):
                 same_id_on_return=int((returns & retained).sum()), pairs=len(pairs), same_person=same, different_people=len(both) - same,
                 unresolved=len(pairs) - len(both), adjacent_transitions=int(adjacent.sum()),
                 global_changes=int(changed.sum()),
-                global_changes_same_local=int((changed & (history.track_id.diff() == 0)).sum()))
+                global_changes_same_local=int((changed & same_local).sum()))
 
 
 def run(out, dataset, video, local_continuity=False, motion=False, reserve_links=False,
-        pairing='geometry', link_radius=None, allow_unmatched=False, recovery_window=0, recovery_iou=0.):
+        pairing='geometry', link_radius=None, allow_unmatched=False, recovery_window=0,
+        recovery_iou=0., confirm_conflicting_pairs=False):
     cached = RUN / 'global/global_observations.csv'
     columns = COLUMNS + (['embedding_index'] if pairing == 'reid' else [])
     data = pd.read_csv(cached, dtype={'frame_name': str}, usecols=columns)
@@ -321,7 +372,8 @@ def run(out, dataset, video, local_continuity=False, motion=False, reserve_links
         raise ValueError('source_row must be unique')
     tracker = GlobalGeometryTracker(local_continuity=local_continuity, motion=motion,
                                     reserve_links=reserve_links, link_radius=link_radius,
-                                    allow_unmatched=allow_unmatched, recovery_window=recovery_window, recovery_iou=recovery_iou)
+                                    allow_unmatched=allow_unmatched, recovery_window=recovery_window,
+                                    recovery_iou=recovery_iou, confirm_conflicting_pairs=confirm_conflicting_pairs)
     frames = dict(tuple(data.groupby('frame_index')))
     results, points = [], []
     for frame in names.index:
@@ -340,8 +392,13 @@ def run(out, dataset, video, local_continuity=False, motion=False, reserve_links
     # Prior global IDs are read only here, after all online predictions are complete.
     reference = pd.read_csv(cached, usecols=['global_id', 'camera_id', 'frame_index', 'x1','y1','x2','y2'])
     metrics = {key: evaluate_image_ids(obs, gt) for key, obs in [('offline', reference), ('online', pred)]}
-    diagnostics = association_diagnostics(pred, gt, tracker.recoveries, out / 'recoveries.csv')
+    diagnostics = association_diagnostics(pred, gt, tracker.recoveries, out / 'recoveries.csv',
+                                          out / 'same_local_id_switches.csv')
+    if confirm_conflicting_pairs:
+        pd.DataFrame(tracker.deferred_pairs, columns=['frame_index', 'track_id_c1', 'track_id_c3',
+                     'prior_id_c1', 'prior_id_c3', 'distance_m']).to_csv(out / 'deferred_pairs.csv', index=False)
     report = dict(diagnostics=diagnostics,
+                  confirm_conflicting_pairs=confirm_conflicting_pairs, deferred_pairs=len(tracker.deferred_pairs),
                   recovery_window=recovery_window, recovery_iou=recovery_iou, recovery_radius_m=tracker.step_radius,
                   link_radius_m_per_ordinal=tracker.link_radius, allow_unmatched=allow_unmatched,
                   pairing=pairing, additional_inputs=hashes,
@@ -394,6 +451,8 @@ def main():
                         help='Maximum elapsed sampled ordinals for isolated lost-track recovery')
     parser.add_argument('--recovery-iou', type=float, default=0.,
                         help='Require overlap with last observed box in a common camera')
+    parser.add_argument('--confirm-conflicting-pairs', action='store_true',
+                        help='Wait for a repeated pair before joining two different IDs from the previous timestamp')
     args = parser.parse_args()
     parent = ROOT/'results/industrial_mtmct'
     parent.mkdir(parents=True, exist_ok=True)
@@ -402,6 +461,8 @@ def main():
         prefix += 'motion_'
     if args.reserve_links:
         prefix += 'reserved_'
+    if args.confirm_conflicting_pairs:
+        prefix += 'confirmed_pairs_'
     if args.pairing != 'geometry':
         prefix += args.pairing + '_'
     destination = parent / (prefix + uuid4().hex[:10] + '.zip')
@@ -409,7 +470,8 @@ def main():
         output = Path(tmp)/'run'
         output.mkdir()
         run(output, args.dataset, not args.without_video, args.local_continuity, args.motion, args.reserve_links,
-            args.pairing, args.link_radius, args.allow_unmatched, args.recovery_window, args.recovery_iou)
+            args.pairing, args.link_radius, args.allow_unmatched, args.recovery_window, args.recovery_iou,
+            args.confirm_conflicting_pairs)
         archive = shutil.make_archive(str(Path(tmp)/'run'), 'zip', output)
         Path(archive).rename(destination)
     print(destination)
