@@ -80,7 +80,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         required=True,
         help=(
-            "observations.csv после track_wildtrack_sequence.py. "
+            "detections.csv после detect_wildtrack_pair.py или observations.csv после track_wildtrack_sequence.py. "
             "Исходные track_id используются только для сравнения."
         ),
     )
@@ -174,6 +174,10 @@ def parse_args() -> argparse.Namespace:
         required=True,
     )
 
+    parser.add_argument(
+        "--new-track-confidence", type=float, default=None,
+        help="Enable two-stage matching; weaker detections only continue tracks from the preceding frame.",
+    )
     add_manifest_arguments(parser)
     return parser.parse_args()
 
@@ -446,6 +450,45 @@ def solve_with_unmatched(
     return accepted
 
 
+def solve_confidence_stages(real_cost, acceptance_cost, confidences, threshold, gaps):
+    """Prioritize strong detections; weak ones can continue recent unmatched tracks."""
+    if threshold is None:
+        return solve_with_unmatched(real_cost, acceptance_cost)
+    strong = np.flatnonzero(confidences >= threshold)
+    weak = np.flatnonzero(confidences < threshold)
+    accepted = [
+        (track, int(strong[detection]), cost)
+        for track, detection, cost in solve_with_unmatched(real_cost[:, strong], acceptance_cost)
+    ]
+    matched_tracks = {track for track, _, _ in accepted}
+    remaining = np.array([
+        track for track in range(real_cost.shape[0])
+        if track not in matched_tracks and gaps[track] == 1
+    ], dtype=int)
+    accepted.extend(
+        (int(remaining[track]), int(weak[detection]), cost)
+        for track, detection, cost in solve_with_unmatched(
+            real_cost[np.ix_(remaining, weak)], acceptance_cost,
+        )
+    )
+    return accepted
+
+
+def adapt_detector_observations(observations):
+    """Apply the frozen prepare_run.py schema to a raw detection ledger."""
+    if "track_id" in observations.columns or "detection_id" not in observations.columns:
+        return observations
+    observations = observations.drop(
+        columns=["matched_gt", "gt_person_id", "gt_position_id", "match_iou"], errors="ignore",
+    ).copy()
+    if "source_row" not in observations:
+        observations["source_row"] = np.arange(len(observations))
+    observations["track_id"] = np.arange(1, len(observations) + 1)
+    observations["bbox_width"] = observations.x2 - observations.x1
+    observations["bbox_height"] = observations.y2 - observations.y1
+    return observations
+
+
 def build_tracks_summary(
     observations: pd.DataFrame,
 ) -> pd.DataFrame:
@@ -518,6 +561,9 @@ def main() -> None:
             "--embedding-momentum должен быть в диапазоне [0, 1)."
         )
 
+    if args.new_track_confidence is not None and not 0 <= args.new_track_confidence <= 1:
+        raise ValueError("--new-track-confidence must be between 0 and 1.")
+
     observations_path = args.observations.resolve()
     crops_root = args.crops_root.resolve()
     weights_path = args.weights.resolve()
@@ -535,6 +581,8 @@ def main() -> None:
         pd.read_csv(observations_path, dtype={"frame_name": str})
         .reset_index(drop=True)
     )
+
+    observations = adapt_detector_observations(observations)
 
     required_columns = {
         "camera_id",
@@ -563,8 +611,12 @@ def main() -> None:
             f"{sorted(missing_columns)}"
         )
 
-    observations = select_rows(observations, manifest, frames, [args.camera])
+    observations = select_rows(observations, manifest, frames, [args.camera]).reset_index(drop=True)
     preflight_crops(observations, crops_root)
+    if args.new_track_confidence is not None:
+        confidence = observations.confidence.to_numpy(dtype=float)
+        if not np.isfinite(confidence).all() or ((confidence < 0) | (confidence > 1)).any():
+            raise ValueError("Detection confidence must be finite and between 0 and 1.")
 
     observations["source_track_id"] = (
         observations["track_id"].astype(int)
@@ -768,9 +820,9 @@ def main() -> None:
                 distances > distance_thresholds
             ] = INF_COST
 
-            accepted = solve_with_unmatched(
-                real_cost=fused_cost,
-                acceptance_cost=args.acceptance_cost,
+            accepted = solve_confidence_stages(
+                fused_cost, args.acceptance_cost,
+                frame_rows.confidence.to_numpy(dtype=float), args.new_track_confidence, gaps,
             )
         else:
             similarities = np.empty(
@@ -828,6 +880,10 @@ def main() -> None:
             updated_embedding = normalize_vector(
                 updated_embedding
             )
+
+            if (args.new_track_confidence is not None
+                    and frame_rows.confidence.iloc[detection_position] < args.new_track_confidence):
+                updated_embedding = track.embedding.copy()
 
             point = detection_xy[
                 detection_position
@@ -891,6 +947,10 @@ def main() -> None:
             if detection_position in matched_detection_positions:
                 continue
 
+            if (args.new_track_confidence is not None
+                    and frame_rows.confidence.iloc[detection_position] < args.new_track_confidence):
+                continue
+
             track_id = next_track_id
             next_track_id += 1
 
@@ -936,6 +996,17 @@ def main() -> None:
     )
     observations["assignment_gap"] = assignment_gaps
 
+    input_detections = len(observations)
+    rejected = observations.iloc[:0].copy()
+    if args.new_track_confidence is not None:
+        retained = assigned_track_ids >= 0
+        rejected = observations.loc[~retained].copy().rename(
+            columns={"embedding_index": "input_embedding_index"},
+        )
+        observations = observations.loc[retained].copy().reset_index(drop=True)
+        embeddings = embeddings[retained]
+        observations["embedding_index"] = np.arange(len(observations))
+
     if (observations["track_id"] < 0).any():
         raise RuntimeError(
             "Часть детекций не получила track_id."
@@ -949,6 +1020,10 @@ def main() -> None:
         parents=True,
         exist_ok=True,
     )
+
+    if args.new_track_confidence is not None:
+        rejected["rejection_reason"] = "weak_detection_without_recent_track"
+        rejected.to_csv(args.output / "rejected_detections.csv", index=False, encoding="utf-8-sig")
 
     observations.to_csv(
         args.output / "observations.csv",
@@ -972,6 +1047,10 @@ def main() -> None:
             observations_path
         ),
         "camera": args.camera,
+        "new_track_confidence": args.new_track_confidence,
+        "weak_continuation_max_gap": 1,
+        "input_detections": input_detections,
+        "rejected_detections": len(rejected),
         "detections": int(
             len(observations)
         ),
@@ -1037,3 +1116,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
