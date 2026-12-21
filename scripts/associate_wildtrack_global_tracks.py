@@ -471,6 +471,8 @@ def match_frame(
     alpha: float,
     geometry_threshold: float,
     acceptance_cost: float,
+    *,
+    apply_geometry_gate: bool = True,
 ) -> list[dict]:
     if frame_a.empty or frame_b.empty:
         return []
@@ -521,9 +523,8 @@ def match_frame(
         + (1.0 - alpha) * geometry_cost
     )
 
-    fused_cost[
-        distances > geometry_threshold
-    ] = INF_COST
+    if apply_geometry_gate:
+        fused_cost[distances > geometry_threshold] = INF_COST
 
     assignments = solve_with_unmatched(
         real_cost=fused_cost,

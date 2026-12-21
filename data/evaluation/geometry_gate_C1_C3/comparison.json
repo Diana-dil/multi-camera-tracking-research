@@ -1,0 +1,145 @@
+{
+  "split": "development",
+  "cameras": [
+    "C1",
+    "C3"
+  ],
+  "observations": 19989,
+  "timestamps": 320,
+  "cost_scale_m": 2.0,
+  "acceptance_cost": 0.5,
+  "tracker_settings": {
+    "local_continuity": true,
+    "link_radius": 2.0,
+    "allow_unmatched": true
+  },
+  "case_scope": "GT for pair cases matched per image at IoU >= 0.5; counts are person-timestamps and selected pair-timestamps",
+  "input_sha256": {
+    "global/global_observations.csv": "ed4305a38efed538f3abed855c3a9bbc33027ee4ba313a343b0280a7c1128ae3",
+    "C1/embeddings.npy": "3faf5c0e2498cfc5547f5f10121b7cf977dbcde118ed374d2151c8f064f8b44c",
+    "C3/embeddings.npy": "777226382d189f95bba1804ccff24bd4470fcda0098a78a32cf378112296e977",
+    "identity/ground_truth_camera_slots.csv": "4180403457d8419ddf121a8ccd9a9d11604b179b99c9631be5050c51b164e7c3",
+    "global/frame_matches.csv": "6e41b901ff63fa7def888a1d755797aa70b5006bb0bad35aede236aa60faf3e5",
+    "WT_C1_C3_GROUND_V1.csv": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac"
+  },
+  "runs": {
+    "appearance_ungated": {
+      "alpha": 1.0,
+      "apply_geometry_gate": false,
+      "jointly_detected": 2352,
+      "selected_pairs": 8374,
+      "correct_merge": 1466,
+      "wrong_merge": 877,
+      "unresolved": 6031,
+      "missed_merge": 886,
+      "splits_over_2m": 149,
+      "wrong_merges_over_2m": 794,
+      "image_identity": {
+        "idtp": 2351,
+        "idfp": 17638,
+        "idfn": 9882,
+        "idf1": 0.145925
+      },
+      "ground_identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 8126,
+        "idtp": 1442,
+        "idfp": 6684,
+        "idfn": 6468,
+        "idf1": 0.17984534796707408,
+        "adjacent_matched_transitions": 2008,
+        "adjacent_id_changes": 464
+      }
+    },
+    "appearance_gated": {
+      "alpha": 1.0,
+      "apply_geometry_gate": true,
+      "jointly_detected": 2352,
+      "selected_pairs": 2839,
+      "correct_merge": 1803,
+      "wrong_merge": 200,
+      "unresolved": 836,
+      "missed_merge": 549,
+      "splits_over_2m": 262,
+      "wrong_merges_over_2m": 0,
+      "image_identity": {
+        "idtp": 4409,
+        "idfp": 15580,
+        "idfn": 7824,
+        "idf1": 0.273664
+      },
+      "ground_identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9704,
+        "idtp": 3447,
+        "idfp": 6257,
+        "idfn": 4463,
+        "idf1": 0.39139320994663335,
+        "adjacent_matched_transitions": 4997,
+        "adjacent_id_changes": 762
+      }
+    },
+    "fusion_ungated": {
+      "alpha": 0.75,
+      "apply_geometry_gate": false,
+      "jointly_detected": 2352,
+      "selected_pairs": 2805,
+      "correct_merge": 1873,
+      "wrong_merge": 151,
+      "unresolved": 781,
+      "missed_merge": 479,
+      "splits_over_2m": 258,
+      "wrong_merges_over_2m": 1,
+      "image_identity": {
+        "idtp": 4985,
+        "idfp": 15004,
+        "idfn": 7248,
+        "idf1": 0.309416
+      },
+      "ground_identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9680,
+        "idtp": 3799,
+        "idfp": 5881,
+        "idfn": 4111,
+        "idf1": 0.4319499715747584,
+        "adjacent_matched_transitions": 5059,
+        "adjacent_id_changes": 612
+      }
+    },
+    "fusion_gated": {
+      "alpha": 0.75,
+      "apply_geometry_gate": true,
+      "jointly_detected": 2352,
+      "selected_pairs": 2798,
+      "correct_merge": 1869,
+      "wrong_merge": 150,
+      "unresolved": 779,
+      "missed_merge": 483,
+      "splits_over_2m": 262,
+      "wrong_merges_over_2m": 0,
+      "image_identity": {
+        "idtp": 4982,
+        "idfp": 15007,
+        "idfn": 7251,
+        "idf1": 0.30923
+      },
+      "ground_identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9684,
+        "idtp": 3801,
+        "idfp": 5883,
+        "idfn": 4109,
+        "idf1": 0.4320791178810958,
+        "adjacent_matched_transitions": 5069,
+        "adjacent_id_changes": 613
+      }
+    }
+  },
+  "annotations_in_frame_order_sha256": "6dd491b91a7c845e85ae50be4d5b94d97858b27288f6e1b3c5ced30addae499c",
+  "gated_fusion_reproduces_cached_pairs": 2798
+}

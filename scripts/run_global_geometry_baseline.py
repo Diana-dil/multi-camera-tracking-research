@@ -281,8 +281,8 @@ def write_switch_audit(checked, switches, path):
     switches.to_csv(path, index=False)
 
 
-def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None, switch_csv=None):
-    """Evaluate camera pairs, temporal continuity and lost-track returns after tracking."""
+def matched_ground_truth_people(pred, gt):
+    """Map observation source rows to GT persons using the frozen per-camera bbox matching."""
     groups = dict(tuple(gt.groupby('frame_index')))
     person_by_source = {}
     for (frame, camera), rows in pred.groupby(['frame_index', 'camera_id']):
@@ -290,7 +290,12 @@ def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None, switch_c
         truth = groups.get(slot, gt.iloc[:0])
         for i, j, _ in _frame_matches(truth, rows, 0.5):
             person_by_source[rows.source_row.iat[j]] = truth.track_id.iat[i]
-    checked = pred.assign(person=pred.source_row.map(person_by_source))
+    return pred.source_row.map(person_by_source)
+
+
+def association_diagnostics(pred, gt, recoveries=(), recovery_csv=None, switch_csv=None):
+    """Evaluate camera pairs, temporal continuity and lost-track returns after tracking."""
+    checked = pred.assign(person=matched_ground_truth_people(pred, gt))
     left = checked[checked.camera_id == 'C1']
     right = checked[checked.camera_id == 'C3']
     pairs = left.merge(right, on=['frame_index', 'global_id'], validate='one_to_one')
