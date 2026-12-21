@@ -1,0 +1,126 @@
+{
+  "split": "development",
+  "cameras": [
+    "C1",
+    "C3"
+  ],
+  "gate_m": 2.0,
+  "frames": 320,
+  "image_shape_px": [
+    1920,
+    1080
+  ],
+  "edge_margin_px": 12,
+  "vertical_gap_px": 25,
+  "scope": "Same GT person matched in both cameras at bbox IoU >= 0.5; no AOI filtering",
+  "oracle": "Replace one pixel coordinate with the projected annotated ground position; diagnostic only",
+  "input_sha256": {
+    "WT_C1_C3_GROUND_V1.csv": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+    "global_observations.csv": "ed4305a38efed538f3abed855c3a9bbc33027ee4ba313a343b0280a7c1128ae3",
+    "ground_truth_camera_slots.csv": "4180403457d8419ddf121a8ccd9a9d11604b179b99c9631be5050c51b164e7c3"
+  },
+  "annotations_in_frame_order_sha256": "6dd491b91a7c845e85ae50be4d5b94d97858b27288f6e1b3c5ced30addae499c",
+  "calibration_sha256": {
+    "intrinsic_zero/intr_CVLab1.xml": "36932746918baad6167885634d9c8d8127fc426e036827234b26155213bdc7b5",
+    "extrinsic/extr_CVLab1.xml": "3be5888fc3af27e75eb38cf78ec7d968c6fe20d94558e119604ed8275717a87b",
+    "intrinsic_zero/intr_CVLab3.xml": "88a4998a5ee6ef77b468f5bb032efdc57424fbabfe2e6bd25bf11e6f6de6052a",
+    "extrinsic/extr_CVLab3.xml": "57407028939ca6d21cfe5231c581499832c40f13a3bcbf177dbb638556d901ee"
+  },
+  "per_camera": {
+    "C1": {
+      "observations": 9510,
+      "gt_matched_observations": 4739,
+      "cache_max_residual_m": 5.949920425637834e-13,
+      "median_error_m": {
+        "baseline": 0.23936257022736482,
+        "oracle_u": 0.23462096319307107,
+        "oracle_v": 0.08453795893936988
+      }
+    },
+    "C3": {
+      "observations": 10479,
+      "gt_matched_observations": 3761,
+      "cache_max_residual_m": 9.38615927283799e-14,
+      "median_error_m": {
+        "baseline": 0.35960467601671603,
+        "oracle_u": 0.3564390237367432,
+        "oracle_v": 0.06950935510301275
+      }
+    }
+  },
+  "all_pairs": {
+    "pairs": 2352,
+    "near_either_image_edge": 248,
+    "near_either_bottom_edge": 213,
+    "gt_projected_v_outside_either_image": 186,
+    "foot_above_projected_gt_by_more_than_25px": 538,
+    "median_separation_m": {
+      "baseline": 0.48695127296868357,
+      "oracle_u": 0.5329812525281038,
+      "oracle_v": 0.11200161693462869
+    },
+    "within_gate": {
+      "baseline": 2090,
+      "oracle_u": 2097,
+      "oracle_v": 2352
+    },
+    "median_projection_error_m": {
+      "C1": 0.22846731818287166,
+      "C3": 0.3129744646316764
+    },
+    "median_vertical_error_px": {
+      "C1": 4.012933551902989,
+      "C3": 6.8084131463824065
+    }
+  },
+  "beyond_gate": {
+    "pairs": 262,
+    "near_either_image_edge": 41,
+    "near_either_bottom_edge": 38,
+    "gt_projected_v_outside_either_image": 38,
+    "foot_above_projected_gt_by_more_than_25px": 255,
+    "median_separation_m": {
+      "baseline": 3.3170706148735145,
+      "oracle_u": 3.3261992709046853,
+      "oracle_v": 0.10234169461122278
+    },
+    "within_gate": {
+      "baseline": 0,
+      "oracle_u": 8,
+      "oracle_v": 262
+    },
+    "median_projection_error_m": {
+      "C1": 0.28203427330777164,
+      "C3": 2.870241911141118
+    },
+    "median_vertical_error_px": {
+      "C1": 0.9233818265597336,
+      "C3": -41.767309421337046
+    }
+  },
+  "within_gate": {
+    "pairs": 2090,
+    "near_either_image_edge": 207,
+    "near_either_bottom_edge": 175,
+    "gt_projected_v_outside_either_image": 148,
+    "foot_above_projected_gt_by_more_than_25px": 283,
+    "median_separation_m": {
+      "baseline": 0.45218589085285693,
+      "oracle_u": 0.4919788993449122,
+      "oracle_v": 0.11324616515276256
+    },
+    "within_gate": {
+      "baseline": 2090,
+      "oracle_u": 2089,
+      "oracle_v": 2090
+    },
+    "median_projection_error_m": {
+      "C1": 0.2259739914624872,
+      "C3": 0.2870548305143078
+    },
+    "median_vertical_error_px": {
+      "C1": 4.315773010854457,
+      "C3": 7.935289913077895
+    }
+  }
+}

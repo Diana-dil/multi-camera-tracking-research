@@ -7,7 +7,6 @@ returned XY coordinates are metres.
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 
@@ -99,6 +98,8 @@ def image_point_to_ground(
     rvec: np.ndarray,
     tvec: np.ndarray,
 ) -> np.ndarray:
+    import cv2
+
     rotation_matrix, _ = cv2.Rodrigues(rvec)
 
     camera_center_world = (
