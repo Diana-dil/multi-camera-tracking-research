@@ -1,0 +1,74 @@
+{
+  "split": "development",
+  "adjusted_rows": {
+    "C1": 9,
+    "C3": 23
+  },
+  "input_sha256": {
+    "data/evaluation/manifests/WT_C1_C3_GROUND_V1.csv": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+    "data/evaluation/end_to_end/C1_C3_development_fresh_20261001/identity/ground_truth_camera_slots.csv": "4180403457d8419ddf121a8ccd9a9d11604b179b99c9631be5050c51b164e7c3",
+    "data/evaluation/end_to_end/C1_C3_development_fresh_20261001/global/global_observations.csv": "ed4305a38efed538f3abed855c3a9bbc33027ee4ba313a343b0280a7c1128ae3",
+    "data/evaluation/end_to_end/C1_C3_development_fresh_20261001/C1/embeddings.npy": "3faf5c0e2498cfc5547f5f10121b7cf977dbcde118ed374d2151c8f064f8b44c",
+    "data/evaluation/end_to_end/C1_C3_development_fresh_20261001/C3/embeddings.npy": "777226382d189f95bba1804ccff24bd4470fcda0098a78a32cf378112296e977"
+  },
+  "runs": {
+    "baseline": {
+      "pairs": {
+        "jointly_detected": 2352,
+        "selected_pairs": 2798,
+        "correct_merge": 1869,
+        "wrong_merge": 150,
+        "unresolved": 779,
+        "missed_merge": 483,
+        "splits_over_2m": 262,
+        "wrong_merges_over_2m": 0
+      },
+      "image": {
+        "idtp": 4982,
+        "idfp": 15007,
+        "idfn": 7251,
+        "idf1": 0.30923
+      },
+      "ground": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9684,
+        "idtp": 3801,
+        "idfp": 5883,
+        "idfn": 4109,
+        "idf1": 0.4320791178810958,
+        "adjacent_matched_transitions": 5069,
+        "adjacent_id_changes": 613
+      }
+    },
+    "previous_height": {
+      "pairs": {
+        "jointly_detected": 2352,
+        "selected_pairs": 2806,
+        "correct_merge": 1869,
+        "wrong_merge": 148,
+        "unresolved": 789,
+        "missed_merge": 483,
+        "splits_over_2m": 261,
+        "wrong_merges_over_2m": 0
+      },
+      "image": {
+        "idtp": 4997,
+        "idfp": 14992,
+        "idfn": 7236,
+        "idf1": 0.310161
+      },
+      "ground": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9678,
+        "idtp": 3818,
+        "idfp": 5860,
+        "idfn": 4092,
+        "idf1": 0.43415965430975667,
+        "adjacent_matched_transitions": 5069,
+        "adjacent_id_changes": 605
+      }
+    }
+  }
+}

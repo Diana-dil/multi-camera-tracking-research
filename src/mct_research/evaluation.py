@@ -23,10 +23,19 @@ def _validate(frame: pd.DataFrame, name: str) -> pd.DataFrame:
     if missing:
         raise ValueError(f"{name} is missing columns: {sorted(missing)}")
     clean = frame.copy()
-    clean["frame_index"] = clean["frame_index"].astype(int)
-    clean["track_id"] = clean["track_id"].astype(int)
+    for column in ("frame_index", "track_id"):
+        values = pd.to_numeric(clean[column], errors="raise")
+        if not np.isfinite(values).all() or (values % 1 != 0).any():
+            raise ValueError(f"{name} contains noninteger {column}")
+        clean[column] = values.astype("int64")
+        if not clean[column].eq(values).all():
+            raise ValueError(f"{name} contains out-of-range {column}")
+    if clean.duplicated(["frame_index", "track_id"]).any():
+        raise ValueError(f"{name} contains duplicate IDs in a frame")
     for column in ["x1", "y1", "x2", "y2"]:
         clean[column] = pd.to_numeric(clean[column], errors="raise")
+    if not np.isfinite(clean[["x1", "y1", "x2", "y2"]].to_numpy(dtype=float)).all():
+        raise ValueError(f"{name} contains non-finite bounding boxes")
     invalid = (clean["x2"] <= clean["x1"]) | (clean["y2"] <= clean["y1"])
     if invalid.any():
         raise ValueError(f"{name} contains {int(invalid.sum())} invalid bounding boxes")
@@ -97,6 +106,9 @@ def evaluate_tracking(
     """
     if not 0.0 < iou_threshold <= 1.0:
         raise ValueError("iou_threshold must be in (0, 1]")
+
+    if start_frame is not None and end_frame is not None and start_frame > end_frame:
+        raise ValueError("start_frame must not exceed end_frame")
 
     gt = _validate(ground_truth, "ground truth")
     pred = _validate(predictions, "predictions")
@@ -213,7 +225,8 @@ def evaluate_tracking(
 
     metrics: dict[str, float | int] = {
         "iou_threshold": float(iou_threshold),
-        "frames_evaluated": len(frames),
+        "frames_evaluated": (end_frame - start_frame + 1
+                             if start_frame is not None and end_frame is not None else len(frames)),
         "gt_detections": total_gt,
         "pred_detections": total_pred,
         "true_positives": true_positives,
