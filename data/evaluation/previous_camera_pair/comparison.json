@@ -1,0 +1,94 @@
+{
+  "development": {
+    "matched_boxes": 8500,
+    "gt_boxes": 12233,
+    "observations": 19989,
+    "baseline": {
+      "added": 0,
+      "jointly_detected": 2352,
+      "selected_pairs": 2798,
+      "correct_merge": 1869,
+      "wrong_merge": 150,
+      "unresolved": 779,
+      "missed_merge": 483,
+      "splits_over_2m": 262,
+      "wrong_merges_over_2m": 0
+    },
+    "bridge": {
+      "added": 3,
+      "jointly_detected": 2352,
+      "selected_pairs": 2801,
+      "correct_merge": 1870,
+      "wrong_merge": 150,
+      "unresolved": 781,
+      "missed_merge": 482,
+      "splits_over_2m": 261,
+      "wrong_merges_over_2m": 0
+    }
+  },
+  "validation": {
+    "matched_boxes": 757,
+    "gt_boxes": 1170,
+    "observations": 1853,
+    "baseline": {
+      "added": 0,
+      "jointly_detected": 214,
+      "selected_pairs": 238,
+      "correct_merge": 199,
+      "wrong_merge": 14,
+      "unresolved": 25,
+      "missed_merge": 15,
+      "splits_over_2m": 8,
+      "wrong_merges_over_2m": 0
+    },
+    "bridge": {
+      "added": 0,
+      "jointly_detected": 214,
+      "selected_pairs": 238,
+      "correct_merge": 199,
+      "wrong_merge": 14,
+      "unresolved": 25,
+      "missed_merge": 15,
+      "splits_over_2m": 8,
+      "wrong_merges_over_2m": 0
+    }
+  },
+  "development_camera_coverage": {
+    "C1": {
+      "gt": 6999,
+      "matched": 4739,
+      "missed": 2260
+    },
+    "C3": {
+      "gt": 5234,
+      "matched": 3761,
+      "missed": 1473
+    }
+  },
+  "development_cached_confidence_filter": {
+    "0.25": {
+      "tp": 8500,
+      "fp": 11489,
+      "fn": 3733,
+      "precision": 0.4252338786332483,
+      "recall": 0.6948418213030327,
+      "f1": 0.52758984544721
+    },
+    "0.35": {
+      "tp": 7955,
+      "fp": 8565,
+      "fn": 4278,
+      "precision": 0.4815375302663438,
+      "recall": 0.6502901986430148,
+      "f1": 0.5533335651931972
+    },
+    "0.5": {
+      "tp": 6916,
+      "fp": 5428,
+      "fn": 5317,
+      "precision": 0.5602721970187946,
+      "recall": 0.565356004250797,
+      "f1": 0.5628026203360866
+    }
+  }
+}
