@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
 
@@ -50,6 +51,10 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=Path("data/processed/wildtrack_C1_C6_yolo_50"),
     )
+    parser.add_argument("--save-video", action="store_true",
+                        help="Save synchronized detector/GT preview for both cameras.")
+    parser.add_argument("--video-fps", type=float, default=2.0,
+                        help="Preview playback FPS; WILDTRACK annotated frames use 2 FPS.")
     add_manifest_arguments(parser)
     return parser.parse_args()
 
@@ -227,10 +232,16 @@ def clip_box(
 
 def main() -> None:
     args = parse_args()
+    if args.camera_a == args.camera_b:
+        raise ValueError("Choose two different cameras.")
+    if not np.isfinite(args.video_fps) or args.video_fps <= 0:
+        raise ValueError("--video-fps must be positive and finite.")
     manifest = load_manifest(args.manifest)
     frames = select_frames(manifest, args.split)
 
     frames = frames.iloc[:args.frames] if args.frames > 0 else frames
+    if frames.empty:
+        raise ValueError("No frames selected for detection.")
     annotation_files = [Path(value) for value in frames.annotation_path]
 
     cameras = [args.camera_a, args.camera_b]
@@ -271,157 +282,172 @@ def main() -> None:
     total_jobs = len(annotation_files) * len(cameras)
     completed = 0
 
-    for frame_row in frames.itertuples(index=False):
-        annotation_path = Path(frame_row.annotation_path)
-        frame_name = frame_row.frame_name
-        frame_number = int(frame_name)
+    preview = nullcontext(None)
+    if args.save_video:
+        from mct_research.detection_preview import DetectionPairVideo, render_detection_panel
+        preview = DetectionPairVideo(args.output / "detection_pair.mp4", args.video_fps)
 
-        for camera in cameras:
-            image_path = Path(getattr(frame_row, f"{camera}_image_path"))
+    with preview as video:
+        for frame_row in frames.itertuples(index=False):
+            panels = []
+            annotation_path = Path(frame_row.annotation_path)
+            frame_name = frame_row.frame_name
+            frame_number = int(frame_name)
 
-            image = cv2.imread(str(image_path))
+            for camera in cameras:
+                image_path = Path(getattr(frame_row, f"{camera}_image_path"))
 
-            if image is None:
-                raise FileNotFoundError(
-                    f"Не удалось прочитать: {image_path.resolve()}"
-                )
+                image = cv2.imread(str(image_path))
 
-            result = model.predict(
-                source=image,
-                classes=[0],
-                conf=args.conf,
-                iou=args.iou,
-                imgsz=args.imgsz,
-                device=device,
-                verbose=False,
-            )[0]
-
-            if result.boxes is None or len(result.boxes) == 0:
-                pred_boxes = np.empty((0, 4), dtype=np.float64)
-                pred_scores = np.empty((0,), dtype=np.float64)
-            else:
-                pred_boxes = (
-                    result.boxes.xyxy
-                    .detach()
-                    .cpu()
-                    .numpy()
-                    .astype(np.float64)
-                )
-                pred_scores = (
-                    result.boxes.conf
-                    .detach()
-                    .cpu()
-                    .numpy()
-                    .astype(np.float64)
-                )
-
-            gt_rows = load_gt_for_camera(
-                annotation_path=annotation_path,
-                camera_name=camera,
-            )
-
-            matches, tp, fp, fn = match_predictions_to_gt(
-                pred_boxes=pred_boxes,
-                gt_rows=gt_rows,
-                threshold=args.match_iou,
-            )
-
-            totals[camera]["gt"] += len(gt_rows)
-            totals[camera]["pred"] += len(pred_boxes)
-            totals[camera]["tp"] += tp
-            totals[camera]["fp"] += fp
-            totals[camera]["fn"] += fn
-
-            metric_rows.append(
-                {
-                    "frame": frame_number,
-                    "frame_name": frame_name,
-                    "frame_index": int(frame_row.frame_ordinal),
-                    "camera_id": camera,
-                    "gt_count": len(gt_rows),
-                    "prediction_count": len(pred_boxes),
-                    "true_positive": tp,
-                    "false_positive": fp,
-                    "false_negative": fn,
-                }
-            )
-
-            image_height, image_width = image.shape[:2]
-
-            for pred_index, (
-                box,
-                confidence,
-            ) in enumerate(
-                zip(pred_boxes, pred_scores)
-            ):
-                x1, y1, x2, y2 = clip_box(
-                    box,
-                    image_width=image_width,
-                    image_height=image_height,
-                )
-
-                crop_relative_path = (
-                    Path("crops")
-                    / camera
-                    / (
-                        f"{frame_name}_det_"
-                        f"{pred_index:03d}.jpg"
-                    )
-                )
-
-                crop_path = args.output / crop_relative_path
-                crop = image[y1:y2, x1:x2]
-
-                crop_relative_path, crop_status = save_crop(crop, crop_path, args.output)
-
-                matched_gt_index = None
-                matched_iou = 0.0
-                gt_person_id = -1
-                gt_position_id = -1
-
-                if pred_index in matches:
-                    matched_gt_index, matched_iou = (
-                        matches[pred_index]
+                if image is None:
+                    raise FileNotFoundError(
+                        f"Не удалось прочитать: {image_path.resolve()}"
                     )
 
-                    gt_row = gt_rows[matched_gt_index]
-                    gt_person_id = int(
-                        gt_row["person_id"]
+                result = model.predict(
+                    source=image,
+                    classes=[0],
+                    conf=args.conf,
+                    iou=args.iou,
+                    imgsz=args.imgsz,
+                    device=device,
+                    verbose=False,
+                )[0]
+
+                if result.boxes is None or len(result.boxes) == 0:
+                    pred_boxes = np.empty((0, 4), dtype=np.float64)
+                    pred_scores = np.empty((0,), dtype=np.float64)
+                else:
+                    pred_boxes = (
+                        result.boxes.xyxy
+                        .detach()
+                        .cpu()
+                        .numpy()
+                        .astype(np.float64)
                     )
-                    gt_position_id = int(
-                        gt_row["position_id"]
+                    pred_scores = (
+                        result.boxes.conf
+                        .detach()
+                        .cpu()
+                        .numpy()
+                        .astype(np.float64)
                     )
 
-                detection_rows.append(
+                gt_rows = load_gt_for_camera(
+                    annotation_path=annotation_path,
+                    camera_name=camera,
+                )
+
+                matches, tp, fp, fn = match_predictions_to_gt(
+                    pred_boxes=pred_boxes,
+                    gt_rows=gt_rows,
+                    threshold=args.match_iou,
+                )
+
+                if video is not None:
+                    panels.append(render_detection_panel(
+                        image, camera, frame_name, pred_boxes, pred_scores, gt_rows, matches,
+                    ))
+
+                totals[camera]["gt"] += len(gt_rows)
+                totals[camera]["pred"] += len(pred_boxes)
+                totals[camera]["tp"] += tp
+                totals[camera]["fp"] += fp
+                totals[camera]["fn"] += fn
+
+                metric_rows.append(
                     {
                         "frame": frame_number,
                         "frame_name": frame_name,
                         "frame_index": int(frame_row.frame_ordinal),
                         "camera_id": camera,
-                        "detection_id": pred_index,
-                        "confidence": float(confidence),
-                        "x1": x1,
-                        "y1": y1,
-                        "x2": x2,
-                        "y2": y2,
-                        "foot_u": (x1 + x2) / 2.0,
-                        "foot_v": float(y2),
-                        "matched_gt": int(
-                            matched_gt_index is not None
-                        ),
-                        "gt_person_id": gt_person_id,
-                        "gt_position_id": gt_position_id,
-                        "match_iou": float(matched_iou),
-                        "crop_path": crop_relative_path,
-                        "crop_status": crop_status,
+                        "gt_count": len(gt_rows),
+                        "prediction_count": len(pred_boxes),
+                        "true_positive": tp,
+                        "false_positive": fp,
+                        "false_negative": fn,
                     }
                 )
 
-            completed += 1
-            print(
-                f"Processed: {completed}/{total_jobs}",
-                end="\r",
-            )
+                image_height, image_width = image.shape[:2]
+
+                for pred_index, (
+                    box,
+                    confidence,
+                ) in enumerate(
+                    zip(pred_boxes, pred_scores)
+                ):
+                    x1, y1, x2, y2 = clip_box(
+                        box,
+                        image_width=image_width,
+                        image_height=image_height,
+                    )
+
+                    crop_relative_path = (
+                        Path("crops")
+                        / camera
+                        / (
+                            f"{frame_name}_det_"
+                            f"{pred_index:03d}.jpg"
+                        )
+                    )
+
+                    crop_path = args.output / crop_relative_path
+                    crop = image[y1:y2, x1:x2]
+
+                    crop_relative_path, crop_status = save_crop(crop, crop_path, args.output)
+
+                    matched_gt_index = None
+                    matched_iou = 0.0
+                    gt_person_id = -1
+                    gt_position_id = -1
+
+                    if pred_index in matches:
+                        matched_gt_index, matched_iou = (
+                            matches[pred_index]
+                        )
+
+                        gt_row = gt_rows[matched_gt_index]
+                        gt_person_id = int(
+                            gt_row["person_id"]
+                        )
+                        gt_position_id = int(
+                            gt_row["position_id"]
+                        )
+
+                    detection_rows.append(
+                        {
+                            "frame": frame_number,
+                            "frame_name": frame_name,
+                            "frame_index": int(frame_row.frame_ordinal),
+                            "camera_id": camera,
+                            "detection_id": pred_index,
+                            "confidence": float(confidence),
+                            "x1": x1,
+                            "y1": y1,
+                            "x2": x2,
+                            "y2": y2,
+                            "foot_u": (x1 + x2) / 2.0,
+                            "foot_v": float(y2),
+                            "matched_gt": int(
+                                matched_gt_index is not None
+                            ),
+                            "gt_person_id": gt_person_id,
+                            "gt_position_id": gt_position_id,
+                            "match_iou": float(matched_iou),
+                            "crop_path": crop_relative_path,
+                            "crop_status": crop_status,
+                        }
+                    )
+
+                completed += 1
+                print(
+                    f"Processed: {completed}/{total_jobs}",
+                    end="\r",
+                )
+
+            if video is not None:
+                video.write(panels)
 
     print()
 
@@ -532,6 +558,8 @@ def main() -> None:
         "nms_iou_threshold": args.iou,
         "gt_match_iou_threshold": args.match_iou,
         "device": str(device),
+        "save_video": args.save_video,
+        "video_fps": args.video_fps,
     }
 
     with (
@@ -558,3 +586,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
