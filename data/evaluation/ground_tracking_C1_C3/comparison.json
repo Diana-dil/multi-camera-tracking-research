@@ -1,0 +1,324 @@
+{
+  "evaluator": "scripts/evaluate_wildtrack_ground_tracking.py",
+  "ground_detection": "Strict radius 0.5 m, one-to-one frame assignment",
+  "ground_identity": "Strict radius 1.0 m, all spatially eligible overlaps, global one-to-one identity assignment",
+  "validation_source": "September archival observations; not a fresh detector run",
+  "runs": {
+    "offline": {
+      "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+      "split": "development",
+      "cameras": [
+        "C1",
+        "C3"
+      ],
+      "frames": 320,
+      "source_observations": 19989,
+      "fused_points": 17622,
+      "multi_camera_points": 2367,
+      "aoi_bounds_m": {
+        "x_min": -3.0125,
+        "x_max_exclusive": 8.9875,
+        "y_min": -9.0125,
+        "y_max_exclusive": 26.9875
+      },
+      "inputs": {
+        "observations": "global_observations.csv",
+        "observations_sha256": "ed4305a38efed538f3abed855c3a9bbc33027ee4ba313a343b0280a7c1128ae3",
+        "manifest_sha256": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+        "annotation_contents_in_frame_order_sha256": "6dd491b91a7c845e85ae50be4d5b94d97858b27288f6e1b3c5ced30addae499c"
+      },
+      "detection": {
+        "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+        "scope": "C1+C3",
+        "split": "development",
+        "radius_m": 0.5,
+        "frames": 320,
+        "gt_count": 7910,
+        "prediction_count": 10120,
+        "ignored_prediction_count": 7502,
+        "TP": 4847,
+        "FP": 5273,
+        "FN": 3063,
+        "precision": 0.4789525692,
+        "recall": 0.6127686473,
+        "MODA": -0.0538558786,
+        "MODP": 0.5481990858,
+        "mean_matched_distance_m": 0.2259004571,
+        "median_matched_distance_m": 0.2068122245,
+        "p90_matched_distance_m": 0.4051460617
+      },
+      "identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 10120,
+        "idtp": 4263,
+        "idfp": 5857,
+        "idfn": 3647,
+        "idf1": 0.4728785357737105,
+        "adjacent_matched_transitions": 5006,
+        "adjacent_id_changes": 793
+      },
+      "upstream_config": {
+        "published_input": "data/evaluation/end_to_end/C1_C3_development_fresh_20261001/global/global_observations.csv"
+      }
+    },
+    "online": {
+      "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+      "split": "development",
+      "cameras": [
+        "C1",
+        "C3"
+      ],
+      "frames": 320,
+      "source_observations": 19989,
+      "fused_points": 17191,
+      "multi_camera_points": 2798,
+      "aoi_bounds_m": {
+        "x_min": -3.0125,
+        "x_max_exclusive": 8.9875,
+        "y_min": -9.0125,
+        "y_max_exclusive": 26.9875
+      },
+      "inputs": {
+        "observations": "geometry_local_cached-reid_4278aa5bc5.zip",
+        "observations_sha256": "f38bf14beda97f4a7c8135aa9c5f1d43d461471bfddc29c01f666b2a784db14b",
+        "manifest_sha256": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+        "annotation_contents_in_frame_order_sha256": "6dd491b91a7c845e85ae50be4d5b94d97858b27288f6e1b3c5ced30addae499c",
+        "observations_csv_sha256": "b3d8565a41683152b2171e93cce89ac83770f122b95e3d14e3f5fe24df9c1f88"
+      },
+      "detection": {
+        "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+        "scope": "C1+C3",
+        "split": "development",
+        "radius_m": 0.5,
+        "frames": 320,
+        "gt_count": 7910,
+        "prediction_count": 9684,
+        "ignored_prediction_count": 7507,
+        "TP": 4975,
+        "FP": 4709,
+        "FN": 2935,
+        "precision": 0.5137339942,
+        "recall": 0.6289506953,
+        "MODA": 0.0336283186,
+        "MODP": 0.5435667251,
+        "mean_matched_distance_m": 0.2282166374,
+        "median_matched_distance_m": 0.2073736133,
+        "p90_matched_distance_m": 0.4098506128
+      },
+      "identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9684,
+        "idtp": 3801,
+        "idfp": 5883,
+        "idfn": 4109,
+        "idf1": 0.4320791178810958,
+        "adjacent_matched_transitions": 5069,
+        "adjacent_id_changes": 613
+      },
+      "upstream_config": {
+        "local_continuity": true,
+        "link_radius_m_per_ordinal": 2.0,
+        "allow_unmatched": true,
+        "pairing": "cached-reid",
+        "reserve_links": false,
+        "motion": false,
+        "recovery_window": 0,
+        "confirm_conflicting_pairs": false,
+        "input_sha256": "ed4305a38efed538f3abed855c3a9bbc33027ee4ba313a343b0280a7c1128ae3",
+        "additional_inputs": {
+          "frame_matches.csv": "6e41b901ff63fa7def888a1d755797aa70b5006bb0bad35aede236aa60faf3e5"
+        }
+      }
+    },
+    "priority": {
+      "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+      "split": "development",
+      "cameras": [
+        "C1",
+        "C3"
+      ],
+      "frames": 320,
+      "source_observations": 19989,
+      "fused_points": 17191,
+      "multi_camera_points": 2798,
+      "aoi_bounds_m": {
+        "x_min": -3.0125,
+        "x_max_exclusive": 8.9875,
+        "y_min": -9.0125,
+        "y_max_exclusive": 26.9875
+      },
+      "inputs": {
+        "observations": "geometry_local_reserved_cached-reid_3e0cd79702.zip",
+        "observations_sha256": "6be984240fea96888d058f23da4fbb9403bc25cb8344559f040aa5ed658576db",
+        "manifest_sha256": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+        "annotation_contents_in_frame_order_sha256": "6dd491b91a7c845e85ae50be4d5b94d97858b27288f6e1b3c5ced30addae499c",
+        "observations_csv_sha256": "d66b0a0275013ac4c6f7aebb44b6a67ecf4e7f1ae0895e42e8132bbef84e4cab"
+      },
+      "detection": {
+        "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+        "scope": "C1+C3",
+        "split": "development",
+        "radius_m": 0.5,
+        "frames": 320,
+        "gt_count": 7910,
+        "prediction_count": 9684,
+        "ignored_prediction_count": 7507,
+        "TP": 4975,
+        "FP": 4709,
+        "FN": 2935,
+        "precision": 0.5137339942,
+        "recall": 0.6289506953,
+        "MODA": 0.0336283186,
+        "MODP": 0.5435667251,
+        "mean_matched_distance_m": 0.2282166374,
+        "median_matched_distance_m": 0.2073736133,
+        "p90_matched_distance_m": 0.4098506128
+      },
+      "identity": {
+        "radius_m": 1.0,
+        "gt_count": 7910,
+        "prediction_count": 9684,
+        "idtp": 3877,
+        "idfp": 5807,
+        "idfn": 4033,
+        "idf1": 0.4407184267363874,
+        "adjacent_matched_transitions": 5069,
+        "adjacent_id_changes": 591
+      },
+      "upstream_config": {
+        "local_continuity": true,
+        "link_radius_m_per_ordinal": 2.0,
+        "allow_unmatched": true,
+        "pairing": "cached-reid",
+        "reserve_links": true,
+        "motion": false,
+        "recovery_window": 0,
+        "confirm_conflicting_pairs": false,
+        "input_sha256": "ed4305a38efed538f3abed855c3a9bbc33027ee4ba313a343b0280a7c1128ae3",
+        "additional_inputs": {
+          "frame_matches.csv": "6e41b901ff63fa7def888a1d755797aa70b5006bb0bad35aede236aa60faf3e5"
+        }
+      }
+    },
+    "validation_online": {
+      "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+      "split": "validation",
+      "cameras": [
+        "C1",
+        "C3"
+      ],
+      "frames": 40,
+      "source_observations": 1853,
+      "fused_points": 1615,
+      "multi_camera_points": 238,
+      "aoi_bounds_m": {
+        "x_min": -3.0125,
+        "x_max_exclusive": 8.9875,
+        "y_min": -9.0125,
+        "y_max_exclusive": 26.9875
+      },
+      "inputs": {
+        "observations": "baseline_observations.csv",
+        "observations_sha256": "05e49cef774e4d6d2fd3c4ef4903b7b0573fb59928ad3c4a435608c685c75aa8",
+        "manifest_sha256": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+        "annotation_contents_in_frame_order_sha256": "244cd07e0aa0a82464d3030d19d0bd558bcb15bf8fda499a168eba40e8a973ae"
+      },
+      "detection": {
+        "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+        "scope": "C1+C3",
+        "split": "validation",
+        "radius_m": 0.5,
+        "frames": 40,
+        "gt_count": 656,
+        "prediction_count": 867,
+        "ignored_prediction_count": 748,
+        "TP": 462,
+        "FP": 405,
+        "FN": 194,
+        "precision": 0.5328719723,
+        "recall": 0.7042682927,
+        "MODA": 0.0868902439,
+        "MODP": 0.5274128234,
+        "mean_matched_distance_m": 0.2362935883,
+        "median_matched_distance_m": 0.2229476934,
+        "p90_matched_distance_m": 0.390441195
+      },
+      "identity": {
+        "radius_m": 1.0,
+        "gt_count": 656,
+        "prediction_count": 867,
+        "idtp": 458,
+        "idfp": 409,
+        "idfn": 198,
+        "idf1": 0.6014445173998687,
+        "adjacent_matched_transitions": 468,
+        "adjacent_id_changes": 13
+      },
+      "upstream_config": {
+        "script": "scripts/validate_wildtrack_local_priority.py",
+        "reserve_links": false
+      }
+    },
+    "validation_priority": {
+      "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+      "split": "validation",
+      "cameras": [
+        "C1",
+        "C3"
+      ],
+      "frames": 40,
+      "source_observations": 1853,
+      "fused_points": 1615,
+      "multi_camera_points": 238,
+      "aoi_bounds_m": {
+        "x_min": -3.0125,
+        "x_max_exclusive": 8.9875,
+        "y_min": -9.0125,
+        "y_max_exclusive": 26.9875
+      },
+      "inputs": {
+        "observations": "local_priority_observations.csv",
+        "observations_sha256": "f9a0bb6c445a6ee1773950a8e44f082bb300674b5b559578c6ccb46f30e11f6c",
+        "manifest_sha256": "d7ed5e73eb10e5f87db08c76da9bb23af83be196c3f716ea9e7880e4e1bdddac",
+        "annotation_contents_in_frame_order_sha256": "244cd07e0aa0a82464d3030d19d0bd558bcb15bf8fda499a168eba40e8a973ae"
+      },
+      "detection": {
+        "protocol_id": "WILDTRACK_MEASUREMENT_V1",
+        "scope": "C1+C3",
+        "split": "validation",
+        "radius_m": 0.5,
+        "frames": 40,
+        "gt_count": 656,
+        "prediction_count": 867,
+        "ignored_prediction_count": 748,
+        "TP": 462,
+        "FP": 405,
+        "FN": 194,
+        "precision": 0.5328719723,
+        "recall": 0.7042682927,
+        "MODA": 0.0868902439,
+        "MODP": 0.5274128234,
+        "mean_matched_distance_m": 0.2362935883,
+        "median_matched_distance_m": 0.2229476934,
+        "p90_matched_distance_m": 0.390441195
+      },
+      "identity": {
+        "radius_m": 1.0,
+        "gt_count": 656,
+        "prediction_count": 867,
+        "idtp": 457,
+        "idfp": 410,
+        "idfn": 199,
+        "idf1": 0.6001313197636244,
+        "adjacent_matched_transitions": 468,
+        "adjacent_id_changes": 14
+      },
+      "upstream_config": {
+        "script": "scripts/validate_wildtrack_local_priority.py",
+        "reserve_links": true
+      }
+    }
+  }
+}
