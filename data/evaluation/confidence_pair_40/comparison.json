@@ -1,0 +1,220 @@
+{
+  "code_commit": "495a38d68cd6456cad0a299a6f3a2d986c7709e9",
+  "frames": "first 40 development timestamps, names 00000000..00000195 step 5; 2 views",
+  "manifest": "WT_C1_C3_GROUND_V1.csv; 40-row excerpt with relocated input paths",
+  "software": {
+    "torch": "2.16.0+cpu",
+    "ultralytics": "8.4.72",
+    "opencv-python": "5.1.0.95"
+  },
+  "device": "CPU",
+  "detector": "YOLO11n imgsz=1280 nms_iou=0.7 class=person; detector thresholds given by result keys",
+  "tracking": "local OSNet-AIN x1.0 MSMT17, alpha=.75, acceptance_cost=.5, max_distance_per_frame=2 m, max_gap=3, new_track_confidence=.25, weak continuation max_gap=1",
+  "weights_sha256": {
+    "osnet.pth": "8a07e8da38946f7cee37f4561617bf8b6d2fe8f3a4027852893ea092e46d919f",
+    "yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1"
+  },
+  "evaluation": "Image-space IoU >= .5; per-camera local ID only; all boxes; no ground-plane AOI filter",
+  "local_metrics": {
+    "0.25": {
+      "C1": {
+        "iou_threshold": 0.5,
+        "frames_evaluated": 40,
+        "gt_detections": 827,
+        "pred_detections": 1151,
+        "true_positives": 514,
+        "false_positives": 637,
+        "false_negatives": 313,
+        "precision": 0.446568,
+        "recall": 0.621524,
+        "mota": -0.222491,
+        "motp_iou": 0.703965,
+        "id_switches": 61,
+        "fragmentations": 76,
+        "mostly_tracked": 21,
+        "mostly_lost": 12,
+        "idtp": 419,
+        "idfp": 732,
+        "idfn": 408,
+        "id_precision": 0.364031,
+        "id_recall": 0.506651,
+        "idf1": 0.42366
+      },
+      "C3": {
+        "iou_threshold": 0.5,
+        "frames_evaluated": 40,
+        "gt_detections": 606,
+        "pred_detections": 1340,
+        "true_positives": 409,
+        "false_positives": 931,
+        "false_negatives": 197,
+        "precision": 0.305224,
+        "recall": 0.674917,
+        "mota": -0.907591,
+        "motp_iou": 0.668943,
+        "id_switches": 28,
+        "fragmentations": 37,
+        "mostly_tracked": 16,
+        "mostly_lost": 8,
+        "idtp": 362,
+        "idfp": 978,
+        "idfn": 244,
+        "id_precision": 0.270149,
+        "id_recall": 0.59736,
+        "idf1": 0.372045
+      }
+    },
+    "0.10": {
+      "C1": {
+        "iou_threshold": 0.5,
+        "frames_evaluated": 40,
+        "gt_detections": 827,
+        "pred_detections": 1298,
+        "true_positives": 529,
+        "false_positives": 769,
+        "false_negatives": 298,
+        "precision": 0.40755,
+        "recall": 0.639661,
+        "mota": -0.385732,
+        "motp_iou": 0.702686,
+        "id_switches": 79,
+        "fragmentations": 77,
+        "mostly_tracked": 23,
+        "mostly_lost": 12,
+        "idtp": 432,
+        "idfp": 866,
+        "idfn": 395,
+        "id_precision": 0.33282,
+        "id_recall": 0.52237,
+        "idf1": 0.406588
+      },
+      "C3": {
+        "iou_threshold": 0.5,
+        "frames_evaluated": 40,
+        "gt_detections": 606,
+        "pred_detections": 1462,
+        "true_positives": 411,
+        "false_positives": 1051,
+        "false_negatives": 195,
+        "precision": 0.281122,
+        "recall": 0.678218,
+        "mota": -1.108911,
+        "motp_iou": 0.669135,
+        "id_switches": 32,
+        "fragmentations": 36,
+        "mostly_tracked": 17,
+        "mostly_lost": 8,
+        "idtp": 363,
+        "idfp": 1099,
+        "idfn": 243,
+        "id_precision": 0.24829,
+        "id_recall": 0.59901,
+        "idf1": 0.351064
+      }
+    }
+  },
+  "paired": {
+    "C1": {
+      "recovered_gt_observations": 15,
+      "lost_gt_observations": 0,
+      "accepted_weak": 147,
+      "rejected_weak": 386
+    },
+    "C3": {
+      "recovered_gt_observations": 2,
+      "lost_gt_observations": 0,
+      "accepted_weak": 122,
+      "rejected_weak": 413
+    }
+  },
+  "appearance_execution": {
+    "cache": "Exact (camera, frame_index, x1, y1, x2, y2) matches from the frozen C1_C3_development_fresh_20261001 run reused their saved descriptors. Other descriptors were recomputed with the same OSNet weights, original preprocessing and FP32 OpenVINO conversion.",
+    "cache_sample_check": "8 crops across two views; cosine with fresh PyTorch >= 0.999994",
+    "conversion_sample_check": "6 crops across two views; cosine with PyTorch >= 0.999999",
+    "openvino_version": "2026.5.1"
+  },
+  "raw_detector_counts": {
+    "0.25": [
+      {
+        "camera_id": "C1",
+        "frames": 40,
+        "gt_detections": 827,
+        "pred_detections": 1151,
+        "true_positive": 513,
+        "false_positive": 638,
+        "false_negative": 314,
+        "precision": 0.4456993918331885,
+        "recall": 0.6203143893591294
+      },
+      {
+        "camera_id": "C3",
+        "frames": 40,
+        "gt_detections": 606,
+        "pred_detections": 1340,
+        "true_positive": 409,
+        "false_positive": 931,
+        "false_negative": 197,
+        "precision": 0.3052238805970149,
+        "recall": 0.6749174917491749
+      },
+      {
+        "camera_id": "ALL",
+        "frames": 80,
+        "gt_detections": 1433,
+        "pred_detections": 2491,
+        "true_positive": 922,
+        "false_positive": 1569,
+        "false_negative": 511,
+        "precision": 0.3701324769169008,
+        "recall": 0.6434054431263084
+      }
+    ],
+    "0.10": [
+      {
+        "camera_id": "C1",
+        "frames": 40,
+        "gt_detections": 827,
+        "pred_detections": 1684,
+        "true_positive": 562,
+        "false_positive": 1122,
+        "false_negative": 265,
+        "precision": 0.333729216152019,
+        "recall": 0.6795646916565901
+      },
+      {
+        "camera_id": "C3",
+        "frames": 40,
+        "gt_detections": 606,
+        "pred_detections": 1875,
+        "true_positive": 417,
+        "false_positive": 1458,
+        "false_negative": 189,
+        "precision": 0.2224,
+        "recall": 0.6881188118811881
+      },
+      {
+        "camera_id": "ALL",
+        "frames": 80,
+        "gt_detections": 1433,
+        "pred_detections": 3559,
+        "true_positive": 979,
+        "false_positive": 2580,
+        "false_negative": 454,
+        "precision": 0.2750772688957572,
+        "recall": 0.683182135380321
+      }
+    ]
+  },
+  "file_sha256": {
+    "0.25/C3_replay/observations.csv": "8f70d5cb72ebc688772427aa9b102f4c4d5bd97b437b544872413d4045795f55",
+    "0.25/C1_replay/observations.csv": "638e53bbb9b4fc4b9ac73158a10b45d2bc9975f552951c4d98ede61397ba2cc8",
+    "0.25/C3_replay/gt_matches.csv": "b8cf18dc86c3666054b94b3bc5258947a7ae84dc8f1f297feda4085abecb861f",
+    "0.25/C1_replay/gt_matches.csv": "a737bebecc12a906ead78e5d2a784dbe97ba362033200f81193f0d42bd1e0bcd",
+    "0.25/detector/detections.csv": "9e132b97c520580ba844df2af5d9885f1bbc5b2f7d8e0d0d7a585f5adc24a60d",
+    "0.10/C3_replay/observations.csv": "23dfe107b5a1cb61dd9238acb2421ef306d13acf7a2f7d6dbc7325927f926831",
+    "0.10/C1_replay/observations.csv": "93e5362c73e0a769ad41eece12b5d174342436b04509336435a9ad810e585463",
+    "0.10/C3_replay/gt_matches.csv": "5aab214bae94ed9626f9c3b79cf1697fe9e17d1a0151b6ea95e55e8a1efaa6e1",
+    "0.10/C1_replay/gt_matches.csv": "ab23c75c545abd42751444e65254697eef761c1f31a76341574888d665adc75e",
+    "0.10/detector/detections.csv": "6486ff802d17c465c18e73fa789db893651ebf39acc6edd82337f91e534a8b6c"
+  }
+}
