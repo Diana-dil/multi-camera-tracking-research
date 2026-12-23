@@ -46,10 +46,10 @@ The script also accepts a relocated manifest excerpt retaining canonical frame
 names, ordinals and splits. This execution used such a 40-row excerpt.
 The destination must be new to preserve prior run outputs.
 
-The results are stored in data/evaluation/detector_yolo26_pair40_v1. Summary.json
-records provenance and aggregate metrics. Comparison.csv contains per-camera
-counts at the predefined thresholds. All_detections.csv retains floating-point
-boxes before the diagnostic confidence filtering. All_timings.csv retains every
+The results are stored in data/evaluation/detector_yolo26_pair40_v1. `summary.json`
+records provenance and aggregate metrics. `comparison.csv` contains per-camera
+counts at the predefined thresholds. Each model folder contains `detections.csv` with floating-point
+boxes before diagnostic confidence filtering. `all_timings.csv` retains every
 measured image latency. Confidence filtering from the common 0.05 prediction
 ledger reproduces the previous YOLO11n counts at 0.25 exactly.
 
