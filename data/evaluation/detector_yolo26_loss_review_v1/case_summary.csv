@@ -1,0 +1,12 @@
+frame_name,person_id,diagnostic_category
+00001610,196,confidence_filter
+00001615,196,confidence_filter
+00001630,196,confidence_filter
+00001640,353,one_to_one_assignment_competition
+00001645,353,one_to_one_assignment_competition
+00001655,563,iou_boundary_0_45_to_0_50
+00001660,563,one_to_one_assignment_competition
+00001685,563,confidence_filter
+00001710,198,one_to_one_assignment_competition
+00001775,563,one_to_one_assignment_competition
+00001795,563,confidence_filter
