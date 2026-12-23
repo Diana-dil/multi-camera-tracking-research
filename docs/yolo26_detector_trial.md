@@ -18,7 +18,7 @@ The larger YOLO26s model has no observed advantage over YOLO26n at this operatin
 point on this short sample. On the explored threshold grid, YOLO26n at 0.20 yields
 933 matches, 1,518 unmatched predictions and 500 misses. This makes YOLO26n a
 candidate for validation. The 0.20 threshold was inspected on development data.
-Validation remains pending.
+Validation results are recorded below.
 
 Unmatched predictions can include real people outside the annotated area and
 localization mismatch. These counts require visual interpretation. Ground-plane
@@ -56,3 +56,44 @@ ledger reproduces the previous YOLO11n counts at 0.25 exactly.
 The shared preview shows all models at confidence 0.25. Green marks matched
 predictions, orange marks unmatched predictions, and magenta marks missed GT.
 Playback is 2 FPS and is independent of inference throughput.
+
+
+## Fixed operating points on validation
+
+All 40 validation timestamps, frame names 00001600 through 00001795 (step 5),
+were compared using the same two views, weights, image size and NMS policy.
+The thresholds were fixed from development before this run.
+
+| Model and confidence | Matched | Unmatched predictions | Missed GT |
+| --- | ---: | ---: | ---: |
+| YOLO11n, 0.25 | 889 | 1,488 | 281 |
+| YOLO26n, 0.20 | 900 | 1,366 | 270 |
+
+There are 1,170 GT camera observations. C1 gains five matches and removes 162
+unmatched predictions. C3 gains six matches and adds 40 unmatched predictions.
+Median predict wall time on the same CPU was 188.4 ms for YOLO11n and 185.0 ms
+for YOLO26n. Shared-machine timing variation applies.
+
+Detection coverage across views exposes a tradeoff. Among 514 person-timestamps
+annotated in both views, at least one matched detection is present in 483 cases
+for YOLO11n and 477 for YOLO26n. Complete image-match misses across both views
+increase from 31 to 37. The candidate recovers five such cases and loses eleven.
+Simultaneous matches in both views increase from 285 to 304.
+
+These results support further case review before adopting a common detector
+replacement across C1 and C3. The eleven lost-coverage cases and their
+per-camera box-overlap diagnostics are preserved for review. A low IoU can
+reflect localization mismatch rather than absence of a person detection.
+
+Artifacts are under data/evaluation/detector_yolo26_validation40_v1.
+The fixed_comparison.json file includes the frozen settings, input and weight
+hashes, matched observations and two-camera coverage counts. Per-model
+detections.csv files retain the raw prediction ledgers. The diagnostic runner
+also generated its usual threshold grid, while the comparison above uses only
+the two preselected operating points. No validation-driven threshold change
+was applied. These validation timestamps have historical exposure through
+earlier project diagnostics. Global ID behavior requires a subsequent
+tracking and association check.
+
+The validation preview uses 0.25 for YOLO11n and 0.20 for YOLO26n, with both
+camera panels shown for each model.
