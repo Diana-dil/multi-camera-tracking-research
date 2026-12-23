@@ -1,0 +1,15 @@
+{
+  "cases": 11,
+  "diagnostic_counts": {
+    "confidence_filter": 5,
+    "one_to_one_assignment_competition": 5,
+    "iou_boundary_0_45_to_0_50": 1
+  },
+  "audit_script_sha256": "3483e49aba64095c3f97924166ed61b1d89582eaec75f04b5d2f55d273794eb6",
+  "source_comparison_sha256": "fce6f93bbadd1854dc018d0708ddb575c63dc17b73b47372683c0077ae833904",
+  "prediction_sha256": {
+    "yolo11n": "1d43cd6629595e0a651e5b070151b57d2beb139f8ae6de4f907e9b45f13076d7",
+    "yolo26n": "0fa2727c6801c71b579b4ae70be21f740fc590a5361458ca01595e0326c4b5eb"
+  },
+  "interpretation": "Diagnostic categories are ordered by availability of overlapping candidates in either view. They are not verified physical causes. GT was used only for evaluation and review crops. Saved predictions start at confidence 0.05."
+}
